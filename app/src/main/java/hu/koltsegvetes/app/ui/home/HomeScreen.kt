@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -80,7 +81,8 @@ import java.util.Locale
 fun HomeScreen(
     viewModel: BudgetViewModel,
     onOpenCategories: () -> Unit,
-    onOpenRecurring: () -> Unit
+    onOpenRecurring: () -> Unit,
+    onCheckForUpdate: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
@@ -152,6 +154,16 @@ fun HomeScreen(
                                             "application/octet-stream"
                                         )
                                     )
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Frissítés keresése") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onCheckForUpdate()
                                 }
                             )
                         }
