@@ -1,5 +1,4 @@
-- Új, tömörebb kinézet zöld fejléccel
-- Új tétel panel számológéppel: összeadhatsz, szorozhatsz beírás közben
-- Plusz gomb középen, minden lapról elérhető
-- Keretek: naponta mennyit költhetsz még a hónap végéig
-- Hat kész színtéma: ⋮ → Színek és témák
+- Ujjlenyomatos zár: ⋮ → Zár és automatikus mentés
+- Heti automatikus mentés az általad választott mappába
+- Saját kategóriasorrend: ⋮ → Kategóriák szerkesztése → fel-le nyíl
+- Gyakori tételek: a plusz gomb után egy koppintással felvehetők

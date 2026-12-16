@@ -10,21 +10,21 @@ import androidx.compose.runtime.remember
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 import hu.koltsegvetes.app.viewmodel.StatusMessage
 
-/** A ViewModel üzeneteit mutatja; törölt tételnél visszavonás gombbal. */
+/** A ViewModel üzeneteit mutatja; ha lehet, visszavonás gombbal. */
 @Composable
 fun StatusSnackbarHost(message: StatusMessage?, viewModel: BudgetViewModel) {
     val hostState = remember { SnackbarHostState() }
 
     LaunchedEffect(message?.id) {
         if (message != null) {
-            val undo = message.undoTransaction
+            val undo = message.undo
             val result = hostState.showSnackbar(
                 message = message.text,
                 actionLabel = if (undo != null) "Visszavonás" else null,
                 duration = if (undo != null) SnackbarDuration.Long else SnackbarDuration.Short
             )
             if (undo != null && result == SnackbarResult.ActionPerformed) {
-                viewModel.undoDelete(undo)
+                viewModel.undo(undo)
             }
             viewModel.clearStatusMessage(message.id)
         }

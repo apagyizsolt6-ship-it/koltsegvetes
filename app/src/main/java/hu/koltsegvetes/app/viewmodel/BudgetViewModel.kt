@@ -15,12 +15,15 @@ import hu.koltsegvetes.app.data.local.TransactionWithCategory
 import hu.koltsegvetes.app.data.repository.BudgetRepository
 import hu.koltsegvetes.app.data.repository.CategoryDeleteResult
 import hu.koltsegvetes.app.util.CategoryShare
+import hu.koltsegvetes.app.util.FrequentItem
 import hu.koltsegvetes.app.util.MonthTotal
 import hu.koltsegvetes.app.util.Period
 import hu.koltsegvetes.app.util.PeriodType
 import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.categoryShares
 import hu.koltsegvetes.app.util.elapsedDays
+import hu.koltsegvetes.app.util.formatCurrency
+import hu.koltsegvetes.app.util.frequentItems
 import hu.koltsegvetes.app.util.monthlyTotals
 import hu.koltsegvetes.app.util.remainingDays
 import kotlinx.coroutines.CancellationException
@@ -33,11 +36,18 @@ import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Locale
 
+sealed interface UndoAction {
+    val transaction: TransactionEntity
+
+    data class RestoreDeleted(override val transaction: TransactionEntity) : UndoAction
+    data class RemoveAdded(override val transaction: TransactionEntity) : UndoAction
+}
+
 data class StatusMessage(
     val id: Long,
     val text: String,
-    /** Ha nem null, az üzenet mellett vissza lehet vonni ennek a tételnek a törlését. */
-    val undoTransaction: TransactionEntity? = null
+    /** Ha nem null, az üzenet mellett visszavonás gomb is van. */
+    val undo: UndoAction? = null
 )
 
 data class BudgetUiState(
@@ -61,6 +71,7 @@ data class BudgetUiState(
     val transactions: List<TransactionWithCategory> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
     val recurring: List<RecurringWithCategory> = emptyList(),
+    val frequent: List<FrequentItem> = emptyList(),
     /** Kategóriánként a hozzá tartozó tételek és ismétlődő szabályok száma. */
     val categoryUsage: Map<Long, Int> = emptyMap(),
     val statusMessage: StatusMessage? = null
@@ -86,7 +97,9 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         statusMessageFlow
     ) { transactions, categories, recurring, period, statusMessage ->
         val now = System.currentTimeMillis()
-        val sortedCategories = categories.sortedWith(compareBy(collator) { it.name })
+        val sortedCategories = categories.sortedWith(
+            compareBy<CategoryEntity> { it.sortOrder }.thenBy(collator) { it.name }
+        )
         val all = transactions.map { it.transaction }
         val inPeriod = all.filter { it.date in period }
         val budgetMonth = period.budgetMonth(now)
@@ -115,6 +128,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             transactions = transactions.filter { it.transaction.date in period },
             categories = sortedCategories,
             recurring = recurring,
+            frequent = frequentItems(all, recurring.map { it.recurring }, now),
             categoryUsage = categoryUsage,
             statusMessage = statusMessage
         )
@@ -128,8 +142,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         if (statusMessageFlow.value?.id == id) statusMessageFlow.value = null
     }
 
-    private fun showMessage(text: String, undoTransaction: TransactionEntity? = null) {
-        statusMessageFlow.value = StatusMessage(nextMessageId++, text, undoTransaction)
+    private fun showMessage(text: String, undo: UndoAction? = null) {
+        statusMessageFlow.value = StatusMessage(nextMessageId++, text, undo)
     }
 
     /** Adatbázis- vagy fájlhiba esetén üzenetet mutat, az app nem áll le. */
@@ -235,11 +249,28 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteTransaction(transaction: TransactionEntity) =
         launchSafely("A törlés nem sikerült") {
             repository.deleteTransaction(transaction)
-            showMessage("Tétel törölve: ${transaction.title}", undoTransaction = transaction)
+            showMessage("Tétel törölve: ${transaction.title}", undo = UndoAction.RestoreDeleted(transaction))
         }
 
-    fun undoDelete(transaction: TransactionEntity) =
-        launchSafely("A visszavonás nem sikerült") {
-            repository.addTransaction(transaction)
+    /** Gyakori tétel felvétele egy koppintással; visszavonható. */
+    fun addFrequent(item: FrequentItem, date: Long) =
+        launchSafely("A tétel mentése nem sikerült") {
+            val added = repository.addTransaction(item.template.copy(id = 0, date = date))
+            showMessage(
+                "Felvéve: ${item.label}, ${formatCurrency(added.amount)}",
+                undo = UndoAction.RemoveAdded(added)
+            )
+        }
+
+    fun undo(action: UndoAction) = launchSafely("A visszavonás nem sikerült") {
+        when (action) {
+            is UndoAction.RestoreDeleted -> repository.addTransaction(action.transaction)
+            is UndoAction.RemoveAdded -> repository.deleteTransaction(action.transaction)
+        }
+    }
+
+    fun saveCategoryOrder(categoryIds: List<Long>) =
+        launchSafely("A sorrend mentése nem sikerült") {
+            repository.saveCategoryOrder(categoryIds)
         }
 }

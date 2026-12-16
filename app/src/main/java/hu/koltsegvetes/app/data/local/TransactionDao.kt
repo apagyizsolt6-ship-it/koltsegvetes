@@ -26,7 +26,7 @@ interface TransactionDao {
     fun getAllTransactionsWithCategory(): Flow<List<TransactionWithCategory>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(transaction: TransactionEntity)
+    suspend fun insert(transaction: TransactionEntity): Long
 
     @Query("SELECT * FROM transactions")
     suspend fun getAll(): List<TransactionEntity>

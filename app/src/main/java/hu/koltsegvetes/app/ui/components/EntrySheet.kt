@@ -3,6 +3,7 @@ package hu.koltsegvetes.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -69,11 +71,14 @@ import hu.koltsegvetes.app.util.AmountParser
 import hu.koltsegvetes.app.util.Calculator
 import hu.koltsegvetes.app.util.CategoryShare
 import hu.koltsegvetes.app.util.DateUtils
+import hu.koltsegvetes.app.util.FrequentItem
+import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatShortDate
 import hu.koltsegvetes.app.util.relativeDay
 
 private val keyHeight = 56.dp
 private val keyGap = 8.dp
+private const val MAX_FREQUENT = 8
 
 /**
  * Tétel felvétele vagy szerkesztése: felül a típus és a kategória, alatta az összeg
@@ -86,7 +91,9 @@ fun EntrySheet(
     defaultCategory: CategoryEntity?,
     defaultDate: Long,
     categories: List<CategoryEntity>,
+    frequent: List<FrequentItem>,
     onAddCategory: (TransactionType) -> Unit,
+    onAddFrequent: (item: FrequentItem, date: Long) -> Unit,
     onDismiss: () -> Unit,
     onSave: (transaction: TransactionEntity, repeatMonthly: Boolean) -> Unit,
     onDelete: (TransactionEntity) -> Unit
@@ -137,6 +144,22 @@ fun EntrySheet(
                 },
                 onCategoryClick = { isPicking = !isPicking || category == null }
             )
+
+            // Amíg nincs beírva összeg, a gyakori tételek egy koppintással felvehetők
+            if (initial == null && expression.isEmpty()) {
+                val offered = frequent
+                    .filter { it.template.type == type }
+                    .filter { isPicking || category == null || it.template.categoryId == category.id }
+                    .take(MAX_FREQUENT)
+                FrequentRow(
+                    items = offered,
+                    categories = available,
+                    onClick = {
+                        onAddFrequent(it, date)
+                        onDismiss()
+                    }
+                )
+            }
 
             if (isPicking || category == null) {
                 CategoryPicker(
@@ -222,6 +245,65 @@ fun EntrySheet(
             onDismiss = { showDatePicker = false },
             onSelect = { date = it }
         )
+    }
+}
+
+@Composable
+private fun FrequentRow(
+    items: List<FrequentItem>,
+    categories: List<CategoryEntity>,
+    onClick: (FrequentItem) -> Unit
+) {
+    if (items.isEmpty()) return
+    Column(modifier = Modifier.padding(top = 12.dp)) {
+        Text(
+            text = "Gyakori, koppintásra felveszi",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items.forEach { item ->
+                val category = categories.firstOrNull { it.id == item.template.categoryId }
+                if (category != null) FrequentChip(item, category, onClick = { onClick(item) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrequentChip(item: FrequentItem, category: CategoryEntity, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClickLabel = "Felvétel", role = Role.Button, onClick = onClick)
+            .padding(start = 8.dp, top = 7.dp, end = 14.dp, bottom = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CategoryBadge(category = category, size = 34.dp)
+        Column {
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp)
+            )
+            Text(
+                text = formatCurrency(item.template.amount),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

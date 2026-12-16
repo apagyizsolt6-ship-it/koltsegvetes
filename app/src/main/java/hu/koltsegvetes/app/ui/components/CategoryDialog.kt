@@ -132,6 +132,7 @@ fun CategoryDialog(
                     onConfirm(
                         CategoryEntity(
                             id = initial?.id ?: 0,
+                            sortOrder = initial?.sortOrder ?: 0,
                             name = name.trim(),
                             colorHex = selectedColor,
                             type = type,

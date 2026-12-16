@@ -12,6 +12,9 @@ Android-alkalmazás (Kotlin, Jetpack Compose, Room) a havi bevételek és kiadá
 - Kategóriák átnevezése és törlése, a tételek áthelyezésével
 - Ismétlődő havi tételek. Az app megnyitásakor rögzíti az esedékeseket, a kimaradt hónapokat is pótolja
 - Hat kész színtéma, hat külön színezhető elem
+- Gyakori tételek felvétele egy koppintással
+- Kategóriák saját sorrendben
+- Ujjlenyomatos zár és heti automatikus mentés
 - Frissítés az appból, a GitHub-kiadások alapján
 - CSV mentés és visszatöltés (tételek, kategóriák, keretek, ismétlődő szabályok). A már meglévő
   tételeket kihagyja; a kategóriák színét és keretét a mentés felülírja

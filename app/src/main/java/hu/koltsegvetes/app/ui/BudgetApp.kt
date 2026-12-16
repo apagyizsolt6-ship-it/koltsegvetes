@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.ui.budget.BudgetScreen
 import hu.koltsegvetes.app.ui.category.CategoriesScreen
+import hu.koltsegvetes.app.ui.category.CategoryOrderScreen
 import hu.koltsegvetes.app.ui.colors.ColorsScreen
 import hu.koltsegvetes.app.ui.components.AppBottomBar
 import hu.koltsegvetes.app.ui.components.CategoryDialog
@@ -22,19 +23,23 @@ import hu.koltsegvetes.app.ui.components.EntrySheet
 import hu.koltsegvetes.app.ui.components.HeaderActions
 import hu.koltsegvetes.app.ui.components.Tab
 import hu.koltsegvetes.app.ui.home.HomeScreen
+import hu.koltsegvetes.app.ui.lock.DeviceAuth
 import hu.koltsegvetes.app.ui.recurring.RecurringScreen
+import hu.koltsegvetes.app.ui.settings.SettingsScreen
 import hu.koltsegvetes.app.ui.stats.StatisticsScreen
 import hu.koltsegvetes.app.ui.transactions.TransactionsScreen
 import hu.koltsegvetes.app.ui.update.UpdateDialog
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 import hu.koltsegvetes.app.viewmodel.ColorsViewModel
+import hu.koltsegvetes.app.viewmodel.LockViewModel
+import hu.koltsegvetes.app.viewmodel.SettingsViewModel
 import hu.koltsegvetes.app.viewmodel.UpdateViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /** A lapok fölött megnyíló, vissza gombbal bezárható képernyők. */
-private enum class Detail { CATEGORIES, RECURRING, COLORS }
+private enum class Detail { CATEGORIES, CATEGORY_ORDER, RECURRING, COLORS, SETTINGS }
 
 private val csvMimeTypes = arrayOf(
     "text/csv",
@@ -48,7 +53,10 @@ private val csvMimeTypes = arrayOf(
 fun BudgetApp(
     viewModel: BudgetViewModel,
     updateViewModel: UpdateViewModel,
-    colorsViewModel: ColorsViewModel
+    colorsViewModel: ColorsViewModel,
+    settingsViewModel: SettingsViewModel,
+    lockViewModel: LockViewModel,
+    deviceAuth: DeviceAuth
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
@@ -85,6 +93,7 @@ fun BudgetApp(
         onOpenCategories = { detail = Detail.CATEGORIES },
         onOpenRecurring = { detail = Detail.RECURRING },
         onOpenColors = { detail = Detail.COLORS },
+        onOpenSettings = { detail = Detail.SETTINGS },
         onExport = {
             val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
             exportLauncher.launch("koltsegvetes_$dateStamp.csv")
@@ -102,6 +111,7 @@ fun BudgetApp(
 
     BackHandler(enabled = detail != null || tab != Tab.HOME) {
         when {
+            detail == Detail.CATEGORY_ORDER -> detail = Detail.CATEGORIES
             detail != null -> detail = null
             isSearching -> searchQuery = null
             else -> tab = Tab.HOME
@@ -112,7 +122,21 @@ fun BudgetApp(
     val stateHolder = rememberSaveableStateHolder()
     stateHolder.SaveableStateProvider(detail?.name ?: tab.name) {
         when (detail) {
-            Detail.CATEGORIES -> CategoriesScreen(viewModel = viewModel, onBack = { detail = null })
+            Detail.CATEGORIES -> CategoriesScreen(
+                viewModel = viewModel,
+                onOpenOrder = { detail = Detail.CATEGORY_ORDER },
+                onBack = { detail = null }
+            )
+            Detail.CATEGORY_ORDER -> CategoryOrderScreen(
+                viewModel = viewModel,
+                onBack = { detail = Detail.CATEGORIES }
+            )
+            Detail.SETTINGS -> SettingsScreen(
+                viewModel = settingsViewModel,
+                lockViewModel = lockViewModel,
+                deviceAuth = deviceAuth,
+                onBack = { detail = null }
+            )
             Detail.RECURRING -> RecurringScreen(viewModel = viewModel, onBack = { detail = null })
             Detail.COLORS -> ColorsScreen(viewModel = colorsViewModel, onBack = { detail = null })
             null -> when (tab) {
@@ -161,7 +185,9 @@ fun BudgetApp(
                 defaultCategory = uiState.categories.firstOrNull { it.id == entryCategoryId },
                 defaultDate = uiState.period.defaultDate(),
                 categories = uiState.categories,
+                frequent = uiState.frequent,
                 onAddCategory = { newCategoryType = it },
+                onAddFrequent = viewModel::addFrequent,
                 onDismiss = { isEntryOpen = false },
                 onSave = viewModel::saveTransaction,
                 onDelete = viewModel::deleteTransaction

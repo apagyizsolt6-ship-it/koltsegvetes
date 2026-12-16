@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +54,7 @@ class HeaderActions(
     val onOpenCategories: () -> Unit,
     val onOpenRecurring: () -> Unit,
     val onOpenColors: () -> Unit,
+    val onOpenSettings: () -> Unit,
     val onExport: () -> Unit,
     val onImport: () -> Unit,
     val onCheckForUpdate: () -> Unit
@@ -140,6 +142,7 @@ private fun HeaderMenuButton(actions: HeaderActions) {
                 item("Kategóriák szerkesztése", Icons.Default.Category, actions.onOpenCategories)
                 item("Ismétlődő tételek", Icons.Default.Repeat, actions.onOpenRecurring)
                 item("Színek és témák", Icons.Default.Palette, actions.onOpenColors)
+                item("Zár és automatikus mentés", Icons.Default.Settings, actions.onOpenSettings)
                 item("Mentés CSV-be", Icons.Default.FileUpload, actions.onExport)
                 item("Betöltés CSV-ből", Icons.Default.FileDownload, actions.onImport)
                 item("Frissítés keresése", Icons.Default.SystemUpdate, actions.onCheckForUpdate)

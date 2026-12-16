@@ -38,9 +38,9 @@ class BudgetRepository(private val database: BudgetDatabase) {
     val allRecurring: Flow<List<RecurringWithCategory>> =
         recurringDao.getAllWithCategory()
 
-    suspend fun addTransaction(transaction: TransactionEntity) {
-        transactionDao.insert(transaction)
-    }
+    /** A mentett tételt adja vissza, már a végleges azonosítójával. */
+    suspend fun addTransaction(transaction: TransactionEntity): TransactionEntity =
+        transaction.copy(id = transactionDao.insert(transaction))
 
     /**
      * Új tétel (id = 0) vagy meglévő módosítása. A [repeatMonthly] egy havi szabályt is
@@ -88,9 +88,25 @@ class BudgetRepository(private val database: BudgetDatabase) {
         if (!isNameAvailable(cleaned.name, cleaned.type, exceptId = cleaned.id)) {
             false
         } else {
-            if (cleaned.id == 0L) categoryDao.insert(cleaned) else categoryDao.update(cleaned)
+            if (cleaned.id == 0L) {
+                categoryDao.insert(cleaned.copy(sortOrder = nextSortOrder(cleaned.type)))
+            } else {
+                categoryDao.update(cleaned)
+            }
             true
         }
+    }
+
+    suspend fun saveCategoryOrder(categoryIds: List<Long>) {
+        database.withTransaction {
+            categoryIds.forEachIndexed { index, id -> categoryDao.updateSortOrder(id, index + 1) }
+        }
+    }
+
+    /** Átrendezés után az új kategória a végére kerül, előtte marad a névsor. */
+    private suspend fun nextSortOrder(type: TransactionType): Int {
+        val last = categoryDao.getAll().filter { it.type == type }.maxOfOrNull { it.sortOrder } ?: 0
+        return if (last == 0) 0 else last + 1
     }
 
     private suspend fun isNameAvailable(name: String, type: TransactionType, exceptId: Long): Boolean =
@@ -216,7 +232,8 @@ class BudgetRepository(private val database: BudgetDatabase) {
                 val updated = categories[index].copy(
                     colorHex = row.colorHex,
                     monthlyLimit = row.monthlyLimit,
-                    iconKey = row.iconKey ?: categories[index].iconKey
+                    iconKey = row.iconKey ?: categories[index].iconKey,
+                    sortOrder = row.sortOrder ?: categories[index].sortOrder
                 )
                 categoryDao.update(updated)
                 categories[index] = updated
@@ -228,7 +245,8 @@ class BudgetRepository(private val database: BudgetDatabase) {
                         colorHex = row.colorHex,
                         type = row.type,
                         monthlyLimit = row.monthlyLimit,
-                        iconKey = row.iconKey
+                        iconKey = row.iconKey,
+                        sortOrder = row.sortOrder ?: nextSortOrder(row.type)
                     )
                 )
             }
@@ -241,7 +259,8 @@ class BudgetRepository(private val database: BudgetDatabase) {
                     CategoryEntity(
                         name = name,
                         colorHex = palette[categories.size % palette.size],
-                        type = type
+                        type = type,
+                        sortOrder = nextSortOrder(type)
                     )
                 )
 

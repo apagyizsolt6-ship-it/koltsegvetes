@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FloatingActionButton
@@ -47,7 +48,7 @@ import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 
 @Composable
-fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
+fun CategoriesScreen(viewModel: BudgetViewModel, onOpenOrder: () -> Unit, onBack: () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -58,6 +59,9 @@ fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
             DetailTopBar(title = "Kategóriák", onBack = onBack) {
+                IconButton(onClick = onOpenOrder) {
+                    Icon(Icons.Default.SwapVert, contentDescription = "Sorrend módosítása")
+                }
                 IconButton(onClick = { showDeleteUnused = true }) {
                     Icon(
                         Icons.Default.DeleteSweep,
