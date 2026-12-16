@@ -48,6 +48,7 @@ import hu.koltsegvetes.app.ui.components.PeriodBar
 import hu.koltsegvetes.app.ui.components.QuickAddSheet
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.components.TransactionDialog
+import hu.koltsegvetes.app.util.PeriodType
 import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatDate
@@ -133,8 +134,17 @@ fun TransactionsScreen(
             } else {
                 item(key = "balance") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BalanceCard("Nyitó egyenleg", uiState.openingBalance, Modifier.weight(1f))
-                        BalanceCard("Záró egyenleg", uiState.closingBalance, Modifier.weight(1f))
+                        // Havi nézetben a két doboz ugyanazt mutatná, ott az első a teljes egyenleg
+                        if (uiState.period.type == PeriodType.MONTH) {
+                            BalanceCard("Teljes egyenleg", uiState.totalBalance, Modifier.weight(1f))
+                        } else {
+                            BalanceCard("Havi egyenleg", uiState.monthBalance, Modifier.weight(1f))
+                        }
+                        BalanceCard(
+                            label = balanceLabel(uiState.period.type),
+                            amount = uiState.periodBalance,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -259,11 +269,14 @@ private fun TransactionItemCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = item.category.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Megnevezés nélküli tételnél a cím már a kategória neve
+                if (item.transaction.title != item.category.name) {
+                    Text(
+                        text = item.category.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (!item.transaction.note.isNullOrBlank()) {
                     Text(
                         text = item.transaction.note,
@@ -289,6 +302,15 @@ private fun TransactionItemCard(
             }
         }
     }
+}
+
+private fun balanceLabel(type: PeriodType): String = when (type) {
+    PeriodType.DAY -> "Napi egyenleg"
+    PeriodType.WEEK -> "Heti egyenleg"
+    PeriodType.MONTH -> "Havi egyenleg"
+    PeriodType.YEAR -> "Éves egyenleg"
+    PeriodType.ALL -> "Teljes egyenleg"
+    PeriodType.RANGE -> "Időszak egyenlege"
 }
 
 @Composable
