@@ -43,7 +43,7 @@ class BudgetCsvTest {
             listOf(RecurringWithCategory(rule, salary))
         )
 
-        val parsed = BudgetCsv.decode("﻿$csv")
+        val parsed = BudgetCsv.decode("\uFEFF$csv")
 
         assertEquals(0, parsed.skippedCount)
         with(parsed.transactions.single()) {
@@ -65,7 +65,7 @@ class BudgetCsvTest {
     @Test
     fun readsVersion1BackupAndCountsBadRows() {
         val parsed = BudgetCsv.decode(
-            "﻿id,date,type,category,title,amount,note\r\n" +
+            "\uFEFFid,date,type,category,title,amount,note\r\n" +
                 "1,1781000000000,EXPENSE,Élelmiszer,Tej,450.0,\r\n" +
                 "\r\n" +
                 "2,nem dátum,EXPENSE,Élelmiszer,Kenyér,900.0,\r\n" +
