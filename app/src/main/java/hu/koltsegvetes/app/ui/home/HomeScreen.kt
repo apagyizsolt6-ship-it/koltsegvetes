@@ -18,21 +18,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,7 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -59,19 +51,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.TransactionType
-import hu.koltsegvetes.app.data.local.TransactionWithCategory
+import hu.koltsegvetes.app.ui.components.CategoryBadge
 import hu.koltsegvetes.app.ui.components.CategoryDialog
-import hu.koltsegvetes.app.ui.components.EditCategoryLimitDialog
+import hu.koltsegvetes.app.ui.components.CategoryDonut
+import hu.koltsegvetes.app.ui.components.MonthSelectorCard
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.components.TransactionDialog
+import hu.koltsegvetes.app.ui.components.TransactionTypeSelector
+import hu.koltsegvetes.app.util.CategoryShare
 import hu.koltsegvetes.app.util.DateUtils
 import hu.koltsegvetes.app.util.formatCurrency
-import hu.koltsegvetes.app.util.formatDate
+import hu.koltsegvetes.app.util.formatPercent
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
-import hu.koltsegvetes.app.viewmodel.CategoryBudgetProgress
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,16 +75,19 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     viewModel: BudgetViewModel,
-    onOpenCategories: () -> Unit,
-    onOpenRecurring: () -> Unit,
-    onCheckForUpdate: () -> Unit
+    onCheckForUpdate: () -> Unit,
+    bottomBar: @Composable () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var showAddCategoryDialog by rememberSaveable { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    var editingLimitId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var editingTransactionId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var shownType by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
+    // A listában megérintett kategória, amelyhez új tétel készül
+    var quickAddCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val isExpense = shownType == TransactionType.EXPENSE
+    val shares = if (isExpense) uiState.expenseShares else uiState.incomeShares
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -113,12 +111,6 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("Otthoni Költségvetés", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = onOpenRecurring) {
-                        Icon(Icons.Default.Repeat, contentDescription = "Ismétlődő tételek")
-                    }
-                    IconButton(onClick = onOpenCategories) {
-                        Icon(Icons.Default.Category, contentDescription = "Kategóriák")
-                    }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "További műveletek")
@@ -171,6 +163,7 @@ fun HomeScreen(
                 }
             )
         },
+        bottomBar = bottomBar,
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Új tétel")
@@ -203,70 +196,46 @@ fun HomeScreen(
             }
 
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Havi kategóriakeretek (${uiState.monthLabel})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { showAddCategoryDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Kategória")
-                    }
-                }
+                TransactionTypeSelector(selected = shownType, onSelect = { shownType = it })
             }
 
-            items(
-                items = uiState.categoryBudgets,
-                // A két lista közös LazyColumnban van, ezért az azonosítók előtagot kapnak
-                key = { "category_${it.category.id}" }
-            ) { budgetItem ->
-                CategoryBudgetCard(
-                    budgetItem = budgetItem,
-                    onEditClick = { editingLimitId = budgetItem.category.id }
-                )
+            item {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CategoryDonut(
+                        shares = shares,
+                        total = if (isExpense) uiState.monthlyExpense else uiState.monthlyIncome,
+                        label = if (isExpense) "Kiadás" else "Bevétel"
+                    )
+                }
             }
 
             item {
                 Text(
-                    text = "Hónap tételei (${uiState.monthLabel})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp)
+                    text = "Koppints egy kategóriára, ha új tételt vennél fel hozzá.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            if (uiState.transactions.isEmpty()) {
-                item {
-                    Text(
-                        text = "Ebben a hónapban még nincsenek rögzített tételek.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp)
+            items(items = shares, key = { it.category.id }) { share ->
+                CategoryShareRow(
+                    share = share,
+                    onClick = { quickAddCategoryId = share.category.id }
+                )
+            }
+
+            item {
+                TextButton(
+                    onClick = { showAddCategoryDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
-                }
-            } else {
-                items(
-                    items = uiState.transactions,
-                    key = { "transaction_${it.transaction.id}" }
-                ) { item ->
-                    TransactionItemCard(
-                        item = item,
-                        onEdit = { editingTransactionId = item.transaction.id },
-                        onDelete = { viewModel.deleteTransaction(item.transaction) }
-                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Új kategória")
                 }
             }
         }
@@ -282,165 +251,94 @@ fun HomeScreen(
         )
     }
 
-    uiState.transactions
-        .firstOrNull { it.transaction.id == editingTransactionId }
-        ?.let { item ->
-            TransactionDialog(
-                initial = item.transaction,
-                defaultDate = item.transaction.date,
-                categories = uiState.categories,
-                onDismiss = { editingTransactionId = null },
-                onSave = viewModel::saveTransaction
-            )
-        }
+    uiState.categories.firstOrNull { it.id == quickAddCategoryId }?.let { category ->
+        TransactionDialog(
+            initial = null,
+            defaultDate = DateUtils.defaultDateFor(uiState.selectedYear, uiState.selectedMonth),
+            categories = uiState.categories,
+            defaultCategory = category,
+            onDismiss = { quickAddCategoryId = null },
+            onSave = viewModel::saveTransaction
+        )
+    }
 
     if (showAddCategoryDialog) {
         CategoryDialog(
             initial = null,
+            defaultType = shownType,
+            usedColors = uiState.categories.map { it.colorHex },
             onDismiss = { showAddCategoryDialog = false },
-            onConfirm = viewModel::addCustomCategory
-        )
-    }
-
-    uiState.categories.firstOrNull { it.id == editingLimitId }?.let { category ->
-        EditCategoryLimitDialog(
-            category = category,
-            onDismiss = { editingLimitId = null },
-            onSaveLimit = { viewModel.updateCategoryLimit(category.id, it) }
+            onConfirm = viewModel::saveCategory
         )
     }
 }
 
 @Composable
-fun MonthSelectorCard(
-    monthLabel: String,
-    onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit,
-    onCurrentMonthClick: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            IconButton(onClick = onPreviousMonth) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Előző hónap"
-                )
-            }
+private fun CategoryShareRow(share: CategoryShare, onClick: () -> Unit) {
+    val category = share.category
+    val limit = category.monthlyLimit
 
-            Text(
-                text = monthLabel,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onCurrentMonthClick)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            )
-
-            IconButton(onClick = onNextMonth) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Következő hónap"
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun CategoryBudgetCard(
-    budgetItem: CategoryBudgetProgress,
-    onEditClick: () -> Unit
-) {
-    val hasLimit = budgetItem.monthlyLimit != null && budgetItem.monthlyLimit > 0.0
-    val barColor = when {
-        !hasLimit -> Color(budgetItem.category.colorHex)
-        budgetItem.isOverLimit -> Color(0xFFD32F2F)
-        budgetItem.progressFraction >= 0.8f -> Color(0xFFF57C00)
-        else -> Color(0xFF2E7D32)
-    }
-
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEditClick),
-        shape = RoundedCornerShape(12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = "Új tétel: ${category.name}", onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(Color(budgetItem.category.colorHex))
+        CategoryBadge(category = category)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row {
+                Text(
+                    text = category.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = budgetItem.category.name,
+                    text = formatCurrency(share.amount),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+                    fontWeight = FontWeight.Bold
                 )
-
-                val statusText = if (hasLimit) {
-                    "${formatCurrency(budgetItem.spentThisMonth)} / ${formatCurrency(budgetItem.monthlyLimit!!)}"
-                } else {
-                    "${formatCurrency(budgetItem.spentThisMonth)} (nincs keret)"
-                }
-
                 Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (budgetItem.isOverLimit) FontWeight.Bold else FontWeight.Normal,
-                    color = if (budgetItem.isOverLimit) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant
+                    text = formatPercent(share.fraction),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(48.dp)
                 )
-
-                IconButton(
-                    onClick = onEditClick,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Keret szerkesztése",
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
-
-            if (hasLimit) {
-                Spacer(modifier = Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { budgetItem.progressFraction.coerceIn(0f, 1f) },
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = barColor,
-                    trackColor = barColor.copy(alpha = 0.18f)
+                        .fillMaxWidth(share.fraction.coerceIn(0f, 1f))
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(category.colorHex))
                 )
-                val percent = (budgetItem.progressFraction * 100).toInt()
+            }
+            if (limit != null) {
+                val usedPercent = formatPercent((share.amount / limit).toFloat())
                 Text(
-                    text = if (budgetItem.isOverLimit) {
-                        "Keret túllépve ($percent%)"
+                    text = if (share.isOverLimit) {
+                        "Keret túllépve: ${formatCurrency(limit)} ($usedPercent)"
                     } else {
-                        "Felhasznált keret: $percent%"
+                        "Keret: ${formatCurrency(limit)} ($usedPercent)"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (budgetItem.isOverLimit) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (share.isOverLimit) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -449,7 +347,7 @@ fun CategoryBudgetCard(
 }
 
 @Composable
-fun BalanceSummaryCard(balance: Double, monthlyIncome: Double, monthlyExpense: Double) {
+private fun BalanceSummaryCard(balance: Double, monthlyIncome: Double, monthlyExpense: Double) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -509,83 +407,6 @@ fun BalanceSummaryCard(balance: Double, monthlyIncome: Double, monthlyExpense: D
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun TransactionItemCard(
-    item: TransactionWithCategory,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val isExpense = item.transaction.type == TransactionType.EXPENSE
-    val amountColor = if (isExpense) Color(0xFFD32F2F) else Color(0xFF388E3C)
-    val prefix = if (isExpense) "-" else "+"
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Szerkesztés", onClick = onEdit),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(item.category.colorHex).copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(CircleShape)
-                        .background(Color(item.category.colorHex))
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.transaction.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "${item.category.name} • ${formatDate(item.transaction.date)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (!item.transaction.note.isNullOrBlank()) {
-                    Text(
-                        text = item.transaction.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Text(
-                text = "$prefix${formatCurrency(item.transaction.amount)}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = amountColor
-            )
-
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "${item.transaction.title} törlése",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
