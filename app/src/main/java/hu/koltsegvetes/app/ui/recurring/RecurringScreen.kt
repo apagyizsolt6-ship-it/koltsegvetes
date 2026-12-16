@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -48,7 +49,7 @@ import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecurringScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Unit) {
+fun RecurringScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -57,9 +58,15 @@ fun RecurringScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Uni
     Scaffold(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
-            TopAppBar(title = { Text("Ismétlődő tételek", fontWeight = FontWeight.Bold) })
+            TopAppBar(
+                title = { Text("Ismétlődő tételek", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza")
+                    }
+                }
+            )
         },
-        bottomBar = bottomBar,
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Új ismétlődő tétel")
