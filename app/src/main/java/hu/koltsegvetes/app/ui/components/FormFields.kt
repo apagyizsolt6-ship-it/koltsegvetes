@@ -43,6 +43,25 @@ fun TransactionTypeSelector(
     onSelect: (TransactionType) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    SegmentedSelector(
+        options = listOf(
+            TransactionType.EXPENSE to "Kiadás",
+            TransactionType.INCOME to "Bevétel"
+        ),
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier
+    )
+}
+
+/** Egymás melletti lehetőségek, amelyekből mindig pontosan egy van kiválasztva. */
+@Composable
+fun <T> SegmentedSelector(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -51,11 +70,8 @@ fun TransactionTypeSelector(
             .padding(3.dp)
             .selectableGroup()
     ) {
-        listOf(
-            TransactionType.EXPENSE to "Kiadás",
-            TransactionType.INCOME to "Bevétel"
-        ).forEach { (type, label) ->
-            val isSelected = type == selected
+        options.forEach { (option, label) ->
+            val isSelected = option == selected
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -64,7 +80,7 @@ fun TransactionTypeSelector(
                     .background(
                         if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent
                     )
-                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(type) }),
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) }),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
