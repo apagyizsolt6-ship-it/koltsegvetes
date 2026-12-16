@@ -1,2 +1,2 @@
-- Tételek: havi egyenleg, mellette a kiválasztott nap, hét vagy más időszak egyenlege
-- A kategória neve nem jelenik meg kétszer egy tételnél
+- Színek: ⋮ → Színek menüben hét elem színe állítható külön-külön, csúszkákkal
+- Tételek: zöld napi fejléc a dátummal, a nap nevével és a napi egyenleggel
