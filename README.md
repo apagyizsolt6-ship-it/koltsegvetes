@@ -7,7 +7,7 @@ Android-alkalmazás (Kotlin, Jetpack Compose, Room) a havi bevételek és kiadá
 - Tételek rögzítése, szerkesztése, dátumozása; törlés visszavonással
 - Időszakok: hónap, hét, nap, év, egyedi vagy minden
 - Kördiagram, hathavi összehasonlítás, napi átlag
-- Keresés, nyitó és záró egyenleg
+- Keresés, havi és időszaki egyenleg
 - Saját kategóriák ikonnal, színnel és havi kerettel
 - Kategóriák átnevezése és törlése, a tételek áthelyezésével
 - Ismétlődő havi tételek. Az app megnyitásakor rögzíti az esedékeseket, a kimaradt hónapokat is pótolja
@@ -26,12 +26,13 @@ JDK 17 és Android SDK 35 kell hozzá.
 
 ## Új verzió kiadása
 
-1. Töltsd fel a módosításokat, és írd át az `UJDONSAGOK.md` fájlt. Ez a szöveg jelenik meg az appban.
-2. Utoljára növeld az `appVersion` értékét a `gradle.properties` fájlban (pl. `1.2.0` → `1.2.1`).
+Töltsd fel a módosításokat tetszőleges sorrendben. Ha lefutottak a tesztek, és négy percig nem
+érkezik újabb fájl, a CI magától a következő verziószámmal (pl. `1.4.1` → `1.4.2`) adja ki az appot.
+Az `UJDONSAGOK.md` szövege jelenik meg az appban.
 
-A CI lefuttatja a teszteket, aláírja az APK-t, és GitHub-kiadást készít belőle. Az app a következő
-indításkor felajánlja a frissítést, vagy kézzel is kereshető: ⋮ → Frissítés keresése.
-Ha az `appVersion` nem változik, csak a tesztek futnak.
+- Azonnali kiadás: Actions → Android CI → Run workflow.
+- Nagyobb ugrás: írj nagyobb `appVersion` értéket a `gradle.properties` fájlba (pl. `1.5.0`).
+- Ha csak a dokumentáció vagy a teszt változik, nem készül kiadás.
 
 ### Aláírókulcs
 

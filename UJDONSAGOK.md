@@ -1,5 +1,2 @@
-- Időszakválasztó: hónap, hét, nap, év, egyedi időszak vagy minden
-- Új kezdőlap kategóriacsempékkel: koppints egyre, és írd be az összeget
-- Tételek: nyitó és záró egyenleg, napi összegek, keresés
-- Keretek lap: mennyi maradt még ebben a hónapban
-- Statisztika lap: hat hónap összehasonlítása, napi átlag, megoszlás
+- Tételek: havi egyenleg, mellette a kiválasztott nap, hét vagy más időszak egyenlege
+- A kategória neve nem jelenik meg kétszer egy tételnél
