@@ -107,7 +107,7 @@ object BudgetCsv {
         val recurring = mutableListOf<ImportedRecurringRow>()
         var skipped = 0
 
-        splitRecords(text.removePrefix("﻿"))
+        splitRecords(text.removePrefix("\uFEFF"))
             .filterNot { record -> record.all { it.isBlank() } }
             .forEachIndexed { index, record ->
                 val columns = record.map { it.trim() }

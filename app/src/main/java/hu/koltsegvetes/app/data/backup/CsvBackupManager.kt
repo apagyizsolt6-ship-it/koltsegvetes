@@ -13,7 +13,7 @@ class CsvBackupManager(private val context: Context) {
             ?: error("Nem sikerült megnyitni a célfájlt írásra.")
         stream.bufferedWriter(Charsets.UTF_8).use { writer ->
             // UTF-8 BOM, hogy az Excel is helyesen kezelje az ékezeteket
-            writer.write("﻿")
+            writer.write("\uFEFF")
             writer.write(csv)
         }
     }
