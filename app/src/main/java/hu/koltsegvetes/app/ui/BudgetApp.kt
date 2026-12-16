@@ -29,6 +29,7 @@ import hu.koltsegvetes.app.ui.settings.SettingsScreen
 import hu.koltsegvetes.app.ui.stats.StatisticsScreen
 import hu.koltsegvetes.app.ui.transactions.TransactionsScreen
 import hu.koltsegvetes.app.ui.update.UpdateDialog
+import hu.koltsegvetes.app.util.TransactionFilter
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 import hu.koltsegvetes.app.viewmodel.ColorsViewModel
 import hu.koltsegvetes.app.viewmodel.LockViewModel
@@ -63,6 +64,8 @@ fun BudgetApp(
     var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
     // Null: a keresőmező zárva van
     var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var filter by rememberSaveable { mutableStateOf(TransactionFilter()) }
 
     // A beviteli panel: új tétel (esetleg előre választott kategóriával) vagy egy meglévő
     var isEntryOpen by rememberSaveable { mutableStateOf(false) }
@@ -114,6 +117,7 @@ fun BudgetApp(
             detail == Detail.CATEGORY_ORDER -> detail = Detail.CATEGORIES
             detail != null -> detail = null
             isSearching -> searchQuery = null
+            tab == Tab.TRANSACTIONS && filter.isActive -> filter = TransactionFilter()
             else -> tab = Tab.HOME
         }
     }
@@ -152,6 +156,8 @@ fun BudgetApp(
                     headerActions = headerActions,
                     searchQuery = searchQuery,
                     onSearchChange = { searchQuery = it },
+                    filter = filter,
+                    onFilterChange = { filter = it },
                     onEdit = {
                         editedTransactionId = it.id
                         isEntryOpen = true
@@ -167,7 +173,8 @@ fun BudgetApp(
                     viewModel = viewModel,
                     headerActions = headerActions,
                     onOpenCategory = { category ->
-                        searchQuery = category.name
+                        searchQuery = null
+                        filter = TransactionFilter(categoryIds = setOf(category.id))
                         tab = Tab.TRANSACTIONS
                     },
                     bottomBar = bottomBar

@@ -13,13 +13,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,11 +45,14 @@ import hu.koltsegvetes.app.ui.theme.ColorSlot
 import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.ui.theme.usesSingleTextColor
 import hu.koltsegvetes.app.util.PeriodType
+import hu.koltsegvetes.app.util.TransactionFilter
+import hu.koltsegvetes.app.util.TransactionOrder
 import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatDate
 import hu.koltsegvetes.app.util.formatDayNumber
 import hu.koltsegvetes.app.util.formatMonth
+import hu.koltsegvetes.app.util.formatShortDate
 import hu.koltsegvetes.app.util.formatSigned
 import hu.koltsegvetes.app.util.formatWeekday
 import hu.koltsegvetes.app.util.matchesSearch
@@ -54,19 +65,25 @@ fun TransactionsScreen(
     headerActions: HeaderActions,
     searchQuery: String?,
     onSearchChange: (String) -> Unit,
+    filter: TransactionFilter,
+    onFilterChange: (TransactionFilter) -> Unit,
     onEdit: (TransactionEntity) -> Unit,
     bottomBar: @Composable () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var isFilterOpen by rememberSaveable { mutableStateOf(false) }
+    // Betöltés közben még nincs kategória, olyankor a szűrő változatlan marad
+    val activeFilter =
+        if (uiState.categories.isEmpty()) filter else filter.withoutMissing(uiState.categories)
     val found = uiState.transactions.filter {
-        matchesSearch(
+        activeFilter.matches(it.transaction) && matchesSearch(
             searchQuery.orEmpty(),
             it.transaction.title,
             it.category.name,
             it.transaction.note
         )
     }
-    val days = found.groupBy { formatDate(it.transaction.date) }
+    val openFilter = { isFilterOpen = true }
 
     Scaffold(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
@@ -88,37 +105,50 @@ fun TransactionsScreen(
             if (searchQuery != null) {
                 item(key = "search") {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(start = 16.dp, top = 10.dp, end = 4.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchChange,
-                            label = { Text("Név, kategória vagy megjegyzés") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "${found.size} találat, összesen " +
-                                formatSigned(balanceOf(found.map { it.transaction })),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                label = { Text("Név, kategória vagy megjegyzés") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterButton(onClick = openFilter)
+                        }
+                        // Bekapcsolt szűrőnél az összesítés a szűrő sávjában áll
+                        if (!activeFilter.isActive) {
+                            Text(text = summaryOf(found), style = MaterialTheme.typography.titleSmall)
+                        }
                     }
                 }
-            } else {
+            }
+            if (activeFilter.isActive) {
+                item(key = "filter") {
+                    FilterStrip(
+                        description = activeFilter.describe(uiState.categories),
+                        summary = summaryOf(found),
+                        onEdit = openFilter,
+                        onClear = { onFilterChange(TransactionFilter()) }
+                    )
+                }
+            } else if (searchQuery == null) {
                 item(key = "balance") {
                     BalanceStrip(
                         periodType = uiState.period.type,
                         totalBalance = uiState.totalBalance,
                         monthBalance = uiState.monthBalance,
-                        periodBalance = uiState.periodBalance
+                        periodBalance = uiState.periodBalance,
+                        onOpenFilter = openFilter
                     )
                 }
             }
-            if (days.isEmpty()) {
+            if (found.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = if (searchQuery.isNullOrBlank()) {
+                        text = if (searchQuery.isNullOrBlank() && !activeFilter.isActive) {
                             "Ebben az időszakban még nincs tétel. A plusz gombbal vehetsz fel újat."
                         } else {
                             "Nincs találat ebben az időszakban. Próbáld hosszabb időszakkal."
@@ -128,16 +158,81 @@ fun TransactionsScreen(
                     )
                 }
             }
-            days.forEach { (day, dayItems) ->
-                item(key = "day_$day") {
-                    DayHeader(
-                        date = dayItems.first().transaction.date,
-                        balance = balanceOf(dayItems.map { it.transaction })
-                    )
+            if (activeFilter.order == TransactionOrder.LARGEST) {
+                // Összeg szerint nincsenek napi sávok, a dátum a sorokba kerül
+                items(
+                    items = found.sortedByDescending { it.transaction.amount },
+                    key = { it.transaction.id }
+                ) { item ->
+                    TransactionRow(item = item, showDate = true, onClick = { onEdit(item.transaction) })
                 }
-                items(items = dayItems, key = { it.transaction.id }) { item ->
-                    TransactionRow(item = item, onClick = { onEdit(item.transaction) })
+            } else {
+                found.groupBy { formatDate(it.transaction.date) }.forEach { (day, dayItems) ->
+                    item(key = "day_$day") {
+                        DayHeader(
+                            date = dayItems.first().transaction.date,
+                            balance = balanceOf(dayItems.map { it.transaction })
+                        )
+                    }
+                    items(items = dayItems, key = { it.transaction.id }) { item ->
+                        TransactionRow(item = item, showDate = false, onClick = { onEdit(item.transaction) })
+                    }
                 }
+            }
+        }
+    }
+
+    if (isFilterOpen) {
+        FilterSheet(
+            filter = activeFilter,
+            categories = uiState.categories,
+            periodLabel = uiState.period.label(),
+            foundCount = found.size,
+            onFilterChange = onFilterChange,
+            onDismiss = { isFilterOpen = false }
+        )
+    }
+}
+
+private fun summaryOf(items: List<TransactionWithCategory>): String =
+    "${items.size} találat, összesen ${formatSigned(balanceOf(items.map { it.transaction }))}"
+
+@Composable
+private fun FilterButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.Default.FilterAlt, contentDescription = "Szűrés")
+    }
+}
+
+/** A bekapcsolt szűrő leírása; koppintásra módosítható, az X kikapcsolja. */
+@Composable
+private fun FilterStrip(
+    description: String,
+    summary: String,
+    onEdit: () -> Unit,
+    onClear: () -> Unit
+) {
+    SlotSurface(ColorSlot.INFO_CARD) { background ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(background)
+                .clickable(onClickLabel = "Szűrő módosítása", onClick = onEdit)
+                .padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.FilterAlt, contentDescription = null)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(text = summary, style = MaterialTheme.typography.bodyMedium)
+            }
+            IconButton(onClick = onClear) {
+                Icon(Icons.Default.Close, contentDescription = "Szűrő kikapcsolása")
             }
         }
     }
@@ -149,13 +244,16 @@ private fun BalanceStrip(
     periodType: PeriodType,
     totalBalance: Double,
     monthBalance: Double,
-    periodBalance: Double
+    periodBalance: Double,
+    onOpenFilter: () -> Unit
 ) {
     SlotSurface(ColorSlot.INFO_CARD) { background ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(background)
+                .padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             // Havi nézetben a két oldal ugyanazt mutatná, ott az első a teljes egyenleg
             if (periodType == PeriodType.MONTH) {
@@ -164,6 +262,7 @@ private fun BalanceStrip(
                 BalanceNumber("Havi egyenleg", monthBalance, Modifier.weight(1f))
             }
             BalanceNumber(balanceLabel(periodType), periodBalance, Modifier.weight(1f))
+            FilterButton(onClick = onOpenFilter)
         }
     }
 }
@@ -229,7 +328,7 @@ private fun DayHeader(date: Long, balance: Double) {
 }
 
 @Composable
-private fun TransactionRow(item: TransactionWithCategory, onClick: () -> Unit) {
+private fun TransactionRow(item: TransactionWithCategory, showDate: Boolean, onClick: () -> Unit) {
     val transaction = item.transaction
     val isExpense = transaction.type == TransactionType.EXPENSE
     val incomeColor = if (isSystemInDarkTheme()) Color(0xFF8FD6AE) else Color(0xFF0E6B4A)
@@ -252,6 +351,7 @@ private fun TransactionRow(item: TransactionWithCategory, onClick: () -> Unit) {
                     Text(text = transaction.title, style = MaterialTheme.typography.titleMedium)
                     // Megnevezés nélküli tételnél a cím már a kategória neve
                     val details = listOfNotNull(
+                        formatShortDate(transaction.date).takeIf { showDate },
                         item.category.name.takeIf { it != transaction.title },
                         transaction.note?.takeIf { it.isNotBlank() }
                     )

@@ -1,2 +1,3 @@
-- Nap, Hét, Hó, Év gombok és naptár a fejlécben: egy koppintással válthatsz időszakot
-- A teljes egyenleg a Kategóriák lapon, a kördiagram mellett látható
+- Szűrés a Tételek lapon a tölcsér ikonnal: típus, több kategória és összeghatár szerint
+- A tételek összeg szerint is sorba rendezhetők, a legnagyobbal elöl
+- A Statisztikában egy kategóriára koppintva pontosan annak a tételei jelennek meg
