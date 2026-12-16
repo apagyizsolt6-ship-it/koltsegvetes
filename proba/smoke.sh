@@ -19,10 +19,8 @@ add(){ tap "Új tétel"; tap "$1"; shift; key "$@"; tap "Mentés"; sleep 1; }
 adb logcat -c
 adb install /tmp/uj.apk; start; alive "indul"
 add "Élelmiszer" 9 "Három nulla"
-tap "Tételek"; tap "Szűrés"; shot 01-panel; tap "Legalább"; adb shell input text 5000; shot 02-billentyuzet
-adb shell input keyevent 4; sleep 1; tap "1 tétel mutatása"; tap "Szűrő kikapcsolása"
-tap "Új tétel"; shot 03-uj; adb shell input keyevent 4; sleep 1
-adb shell wm density 560; sleep 4; tap "Szűrés"; shot 04-keskeny-panel; adb shell input keyevent 4; sleep 1
-tap "Új tétel"; shot 05-keskeny-uj; alive "vege"
+tap "Naptár, nap kiválasztása"; shot 01-naptar; tap "Kiválasztás"; shot 02-nap
+tap "Tételek"; tap "Naptár, nap kiválasztása"; shot 03-tetelek-naptar; tap "Mégse"
+adb shell input tap 540 $(python3 -c "print(330)"); shot 04-felirat; alive "vege"
 adb logcat -d -b crash > $O/osszeomlas.txt; adb logcat -d | grep -E "AndroidRuntime|WM-Worker|koltsegvetes" | tail -80 > $O/log.txt
 cat $O/naplo.txt; echo "--- crash"; head -40 $O/osszeomlas.txt; true
