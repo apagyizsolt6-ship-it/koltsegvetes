@@ -1,6 +1,7 @@
 package hu.koltsegvetes.app.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +23,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -47,7 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
 import hu.koltsegvetes.app.ui.components.AddTransactionDialog
+import hu.koltsegvetes.app.ui.components.EditCategoryLimitDialog
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
+import hu.koltsegvetes.app.viewmodel.CategoryBudgetProgress
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -58,6 +63,7 @@ import java.util.Locale
 fun HomeScreen(viewModel: BudgetViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingBudgetItem by remember { mutableStateOf<CategoryBudgetProgress?>(null) }
 
     Scaffold(
         topBar = {
@@ -81,8 +87,27 @@ fun HomeScreen(viewModel: BudgetViewModel) {
             item {
                 BalanceSummaryCard(
                     balance = uiState.totalBalance,
-                    income = uiState.totalIncome,
-                    expense = uiState.totalExpense
+                    monthlyIncome = uiState.monthlyIncome,
+                    monthlyExpense = uiState.monthlyExpense
+                )
+            }
+
+            item {
+                Text(
+                    text = "Havi kategóriakeretek",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+
+            items(
+                items = uiState.categoryBudgets,
+                key = { it.category.id }
+            ) { budgetItem ->
+                CategoryBudgetCard(
+                    budgetItem = budgetItem,
+                    onEditClick = { editingBudgetItem = budgetItem }
                 )
             }
 
@@ -126,11 +151,112 @@ fun HomeScreen(viewModel: BudgetViewModel) {
                 }
             )
         }
+
+        editingBudgetItem?.let { currentBudget ->
+            EditCategoryLimitDialog(
+                budgetItem = currentBudget,
+                onDismiss = { editingBudgetItem = null },
+                onSaveLimit = { categoryId, newLimit ->
+                    viewModel.updateCategoryLimit(categoryId, newLimit)
+                }
+            )
+        }
     }
 }
 
 @Composable
-fun BalanceSummaryCard(balance: Double, income: Double, expense: Double) {
+fun CategoryBudgetCard(
+    budgetItem: CategoryBudgetProgress,
+    onEditClick: () -> Unit
+) {
+    val hasLimit = budgetItem.monthlyLimit != null && budgetItem.monthlyLimit > 0.0
+    val barColor = when {
+        !hasLimit -> Color(budgetItem.category.colorHex)
+        budgetItem.isOverLimit -> Color(0xFFD32F2F)
+        budgetItem.progressFraction >= 0.8f -> Color(0xFFF57C00)
+        else -> Color(0xFF2E7D32)
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEditClick),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(Color(budgetItem.category.colorHex))
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = budgetItem.category.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+
+                val statusText = if (hasLimit) {
+                    "${formatCurrency(budgetItem.spentThisMonth)} / ${formatCurrency(budgetItem.monthlyLimit!!)}"
+                } else {
+                    "${formatCurrency(budgetItem.spentThisMonth)} (nincs keret)"
+                }
+
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (budgetItem.isOverLimit) FontWeight.Bold else FontWeight.Normal,
+                    color = if (budgetItem.isOverLimit) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Keret szerkesztése",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (hasLimit) {
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { budgetItem.progressFraction.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = barColor,
+                    trackColor = barColor.copy(alpha = 0.18f)
+                )
+                val percent = (budgetItem.progressFraction * 100).toInt()
+                Text(
+                    text = if (budgetItem.isOverLimit) {
+                        "Keret túllépve ($percent%)"
+                    } else {
+                        "Felhasznált keret: $percent%"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (budgetItem.isOverLimit) Color(0xFFD32F2F) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BalanceSummaryCard(balance: Double, monthlyIncome: Double, monthlyExpense: Double) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -138,7 +264,7 @@ fun BalanceSummaryCard(balance: Double, income: Double, expense: Double) {
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = "Aktuális egyenleg",
+                text = "Összesített egyenleg",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
             )
@@ -164,9 +290,9 @@ fun BalanceSummaryCard(balance: Double, income: Double, expense: Double) {
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
-                        Text("Bevétel", style = MaterialTheme.typography.labelSmall)
+                        Text("Havi bevétel", style = MaterialTheme.typography.labelSmall)
                         Text(
-                            text = formatCurrency(income),
+                            text = formatCurrency(monthlyIncome),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -182,9 +308,9 @@ fun BalanceSummaryCard(balance: Double, income: Double, expense: Double) {
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
-                        Text("Kiadás", style = MaterialTheme.typography.labelSmall)
+                        Text("Havi kiadás", style = MaterialTheme.typography.labelSmall)
                         Text(
-                            text = formatCurrency(expense),
+                            text = formatCurrency(monthlyExpense),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
