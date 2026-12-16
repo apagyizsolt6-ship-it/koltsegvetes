@@ -3,7 +3,7 @@ on:
   push:
     branches: [proba/virtualis-telefon]
 permissions:
-  contents: read
+  contents: write
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -36,7 +36,7 @@ jobs:
           disable-animations: true
           script: bash /tmp/proba/smoke.sh
       - if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: kepek
-          path: /tmp/kepek
+        run: |
+          cd /tmp/kepek && git init -q -b kepek && git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm "Próbaképek (ideiglenes)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" kepek:proba/kepek
