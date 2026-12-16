@@ -85,7 +85,7 @@ fun AppHeader(
                     PeriodChips(
                         period = period,
                         onPeriodChange = onPeriodChange,
-                        onOpenPicker = { picker = PeriodPicker.MENU },
+                        onOpenCalendar = { picker = PeriodPicker.DAY },
                         modifier = Modifier.weight(1f)
                     )
                 } else {

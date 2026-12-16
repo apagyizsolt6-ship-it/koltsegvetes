@@ -1,3 +1,2 @@
-- Szűrés a Tételek lapon a tölcsér ikonnal: típus, több kategória és összeghatár szerint
-- A tételek összeg szerint is sorba rendezhetők, a legnagyobbal elöl
-- A Statisztikában egy kategóriára koppintva pontosan annak a tételei jelennek meg
+- A fejléc naptár gombja azonnal a naptárat nyitja meg
+- A „Mindig” és az egyedi időszak a dátum feliratára koppintva érhető el
