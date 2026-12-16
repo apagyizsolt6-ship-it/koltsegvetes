@@ -1,8 +1,10 @@
 package hu.koltsegvetes.app.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import hu.koltsegvetes.app.data.backup.CsvBackupManager
 import hu.koltsegvetes.app.data.local.BudgetDatabase
 import hu.koltsegvetes.app.data.local.CategoryEntity
 import hu.koltsegvetes.app.data.local.TransactionEntity
@@ -16,7 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
-import java.util.Locale
 
 data class CategoryBudgetProgress(
     val category: CategoryEntity,
@@ -51,11 +52,13 @@ data class BudgetUiState(
     val monthlyExpense: Double = 0.0,
     val categoryBudgets: List<CategoryBudgetProgress> = emptyList(),
     val transactions: List<TransactionWithCategory> = emptyList(),
-    val categories: List<CategoryEntity> = emptyList()
+    val categories: List<CategoryEntity> = emptyList(),
+    val statusMessage: String? = null
 )
 
 class BudgetViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: BudgetRepository
+    private val csvBackupManager = CsvBackupManager(application)
 
     private val initialCalendar = Calendar.getInstance()
     private val selectedYearMonth = MutableStateFlow(
@@ -64,6 +67,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             month = initialCalendar.get(Calendar.MONTH)
         )
     )
+    private val statusMessageFlow = MutableStateFlow<String?>(null)
 
     init {
         val db = BudgetDatabase.getDatabase(application)
@@ -73,8 +77,9 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<BudgetUiState> = combine(
         repository.allTransactions,
         repository.allCategories,
-        selectedYearMonth
-    ) { transactions, categories, yearMonth ->
+        selectedYearMonth,
+        statusMessageFlow
+    ) { transactions, categories, yearMonth, statusMessage ->
         val allIncome = transactions
             .filter { it.transaction.type == TransactionType.INCOME }
             .sumOf { it.transaction.amount }
@@ -119,7 +124,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             monthlyExpense = monthlyExpense,
             categoryBudgets = categoryBudgets,
             transactions = monthlyTransactions,
-            categories = categories
+            categories = categories,
+            statusMessage = statusMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -133,6 +139,45 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             )
         )
     )
+
+    fun clearStatusMessage() {
+        statusMessageFlow.value = null
+    }
+
+    fun exportCsv(uri: Uri) {
+        viewModelScope.launch {
+            val currentAllTransactions = uiState.value.transactions
+            // Ha van az adatbázisban több tétel az aktuális repository flow-ból, az exportálás az összes tételt menti
+            val allStored = runCatching {
+                kotlinx.coroutines.flow.firstOrNull(repository.allTransactions)
+            }.getOrNull() ?: currentAllTransactions
+
+            csvBackupManager.exportTransactionsToUri(uri, allStored)
+                .onSuccess { count ->
+                    statusMessageFlow.value = "CSV export sikeres ($count tétel mentve)."
+                }
+                .onFailure { error ->
+                    statusMessageFlow.value = "Export hiba: ${error.message ?: "ismeretlen hiba"}"
+                }
+        }
+    }
+
+    fun importCsv(uri: Uri) {
+        viewModelScope.launch {
+            csvBackupManager.parseTransactionsFromUri(uri)
+                .onSuccess { parseResult ->
+                    val inserted = repository.importTransactions(parseResult.rows)
+                    statusMessageFlow.value = if (parseResult.skippedCount > 0) {
+                        "CSV import kész: $inserted tétel betöltve, ${parseResult.skippedCount} sor kihagyva."
+                    } else {
+                        "CSV import sikeres: $inserted tétel betöltve."
+                    }
+                }
+                .onFailure { error ->
+                    statusMessageFlow.value = "Import hiba: ${error.message ?: "ismeretlen hiba"}"
+                }
+        }
+    }
 
     fun previousMonth() {
         val current = selectedYearMonth.value
