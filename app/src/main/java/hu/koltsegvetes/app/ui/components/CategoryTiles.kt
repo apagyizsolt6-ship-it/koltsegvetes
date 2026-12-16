@@ -69,7 +69,7 @@ private fun CategoryTile(share: CategoryShare, showAmount: Boolean, onClick: () 
             text = share.category.name,
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         if (showAmount) {

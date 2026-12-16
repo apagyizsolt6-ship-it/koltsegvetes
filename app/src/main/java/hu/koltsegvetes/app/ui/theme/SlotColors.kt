@@ -40,7 +40,8 @@ fun readableOn(background: Color): Color =
 /** Igaz, ha a felületen a feliratok a háttérhez igazított egyetlen színt kapják. */
 @Composable
 fun usesSingleTextColor(slot: ColorSlot): Boolean =
-    slot == ColorSlot.HEADER || slot == ColorSlot.DAY_HEADER || slot in LocalSlotColors.current
+    slot == ColorSlot.HEADER || slot == ColorSlot.DAY_HEADER || slot == ColorSlot.ADD_BUTTON ||
+        slot in LocalSlotColors.current
 
 /**
  * Egy színezhető felület. Egyedi háttérnél a rajta lévő feliratok és jelek színe is a
