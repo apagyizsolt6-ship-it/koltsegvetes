@@ -68,12 +68,12 @@ private val chipTypes = listOf(
     PeriodType.YEAR to "Év"
 )
 
-/** Az időszak hossza egy koppintással; a naptár a többi lehetőséget nyitja meg. */
+/** Az időszak hossza egy koppintással; a naptárral egy nap választható ki. */
 @Composable
 fun PeriodChips(
     period: Period,
     onPeriodChange: (Period) -> Unit,
-    onOpenPicker: () -> Unit,
+    onOpenCalendar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -82,12 +82,12 @@ fun PeriodChips(
     ) {
         PeriodChip(
             isSelected = chipTypes.none { (type, _) -> type == period.type },
-            onClick = onOpenPicker,
+            onClick = onOpenCalendar,
             modifier = Modifier.weight(1f)
         ) { color ->
             Icon(
                 imageVector = Icons.Default.CalendarMonth,
-                contentDescription = "Naptár és egyedi időszak",
+                contentDescription = "Naptár, nap kiválasztása",
                 tint = color,
                 modifier = Modifier.size(20.dp)
             )
