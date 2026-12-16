@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import hu.koltsegvetes.app.ui.budget.BudgetScreen
 import hu.koltsegvetes.app.ui.category.CategoriesScreen
+import hu.koltsegvetes.app.ui.colors.ColorsScreen
 import hu.koltsegvetes.app.ui.components.AppBottomBar
 import hu.koltsegvetes.app.ui.components.Tab
 import hu.koltsegvetes.app.ui.home.HomeScreen
@@ -19,13 +20,18 @@ import hu.koltsegvetes.app.ui.stats.StatisticsScreen
 import hu.koltsegvetes.app.ui.transactions.TransactionsScreen
 import hu.koltsegvetes.app.ui.update.UpdateDialog
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
+import hu.koltsegvetes.app.viewmodel.ColorsViewModel
 import hu.koltsegvetes.app.viewmodel.UpdateViewModel
 
 /** A lapok fölött megnyíló, vissza gombbal bezárható képernyők. */
-private enum class Detail { CATEGORIES, RECURRING }
+private enum class Detail { CATEGORIES, RECURRING, COLORS }
 
 @Composable
-fun BudgetApp(viewModel: BudgetViewModel, updateViewModel: UpdateViewModel) {
+fun BudgetApp(
+    viewModel: BudgetViewModel,
+    updateViewModel: UpdateViewModel,
+    colorsViewModel: ColorsViewModel
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
     // Null: a keresőmező zárva van
@@ -52,11 +58,13 @@ fun BudgetApp(viewModel: BudgetViewModel, updateViewModel: UpdateViewModel) {
         when (detail) {
             Detail.CATEGORIES -> CategoriesScreen(viewModel = viewModel, onBack = { detail = null })
             Detail.RECURRING -> RecurringScreen(viewModel = viewModel, onBack = { detail = null })
+            Detail.COLORS -> ColorsScreen(viewModel = colorsViewModel, onBack = { detail = null })
             null -> when (tab) {
                 Tab.HOME -> HomeScreen(
                     viewModel = viewModel,
                     onOpenCategories = { detail = Detail.CATEGORIES },
                     onOpenRecurring = { detail = Detail.RECURRING },
+                    onOpenColors = { detail = Detail.COLORS },
                     onCheckForUpdate = updateViewModel::checkManually,
                     bottomBar = bottomBar
                 )
