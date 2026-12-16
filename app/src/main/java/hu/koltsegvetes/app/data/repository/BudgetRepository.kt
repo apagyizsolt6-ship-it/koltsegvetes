@@ -1,106 +1,318 @@
 package hu.koltsegvetes.app.data.repository
 
-import hu.koltsegvetes.app.data.backup.ImportedTransactionRow
-import hu.koltsegvetes.app.data.local.CategoryDao
+import androidx.room.withTransaction
+import hu.koltsegvetes.app.data.backup.BudgetCsv
+import hu.koltsegvetes.app.data.backup.ParsedBackup
+import hu.koltsegvetes.app.data.local.BudgetDatabase
 import hu.koltsegvetes.app.data.local.CategoryEntity
-import hu.koltsegvetes.app.data.local.TransactionDao
+import hu.koltsegvetes.app.data.local.RecurringTransactionEntity
+import hu.koltsegvetes.app.data.local.RecurringWithCategory
 import hu.koltsegvetes.app.data.local.TransactionEntity
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
+import hu.koltsegvetes.app.util.RecurringSchedule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
-class BudgetRepository(
-    private val transactionDao: TransactionDao,
-    private val categoryDao: CategoryDao
-) {
+data class ImportSummary(
+    val inserted: Int,
+    val duplicates: Int,
+    val recurringInserted: Int
+)
+
+enum class CategoryDeleteResult { DELETED, NEEDS_TARGET }
+
+class BudgetRepository(private val database: BudgetDatabase) {
+    private val transactionDao = database.transactionDao()
+    private val categoryDao = database.categoryDao()
+    private val recurringDao = database.recurringTransactionDao()
+
     val allTransactions: Flow<List<TransactionWithCategory>> =
         transactionDao.getAllTransactionsWithCategory()
 
     val allCategories: Flow<List<CategoryEntity>> =
         categoryDao.getAllCategories()
 
+    val allRecurring: Flow<List<RecurringWithCategory>> =
+        recurringDao.getAllWithCategory()
+
     suspend fun addTransaction(transaction: TransactionEntity) {
         transactionDao.insert(transaction)
+    }
+
+    suspend fun updateTransaction(transaction: TransactionEntity) {
+        transactionDao.update(transaction)
     }
 
     suspend fun deleteTransaction(transaction: TransactionEntity) {
         transactionDao.delete(transaction)
     }
 
-    suspend fun createCustomCategory(
+    /** Hamis, ha üres a név, vagy már van ilyen nevű és típusú kategória. */
+    suspend fun createCategory(
         name: String,
         colorHex: Long,
         type: TransactionType,
         monthlyLimit: Double?
-    ): Boolean {
+    ): Boolean = database.withTransaction {
         val trimmedName = name.trim()
-        if (trimmedName.isEmpty()) return false
-
-        val existing = categoryDao.getAllCategories().first()
-        val alreadyExists = existing.any {
-            it.name.equals(trimmedName, ignoreCase = true) && it.type == type
-        }
-        if (alreadyExists) return false
-
-        categoryDao.insert(
-            CategoryEntity(
-                name = trimmedName,
-                colorHex = colorHex,
-                type = type,
-                monthlyLimit = if (type == TransactionType.EXPENSE) monthlyLimit else null
+        if (!isNameAvailable(trimmedName, type, exceptId = null)) {
+            false
+        } else {
+            categoryDao.insert(
+                CategoryEntity(
+                    name = trimmedName,
+                    colorHex = colorHex,
+                    type = type,
+                    monthlyLimit = monthlyLimit.takeIf { type == TransactionType.EXPENSE }
+                )
             )
-        )
-        return true
+            true
+        }
     }
+
+    /** A típus nem módosítható, mert a kategória tételei is ahhoz igazodnak. */
+    suspend fun updateCategory(
+        category: CategoryEntity,
+        name: String,
+        colorHex: Long,
+        monthlyLimit: Double?
+    ): Boolean = database.withTransaction {
+        val trimmedName = name.trim()
+        if (!isNameAvailable(trimmedName, category.type, exceptId = category.id)) {
+            false
+        } else {
+            categoryDao.update(
+                category.copy(
+                    name = trimmedName,
+                    colorHex = colorHex,
+                    monthlyLimit = monthlyLimit.takeIf { category.type == TransactionType.EXPENSE }
+                )
+            )
+            true
+        }
+    }
+
+    private suspend fun isNameAvailable(name: String, type: TransactionType, exceptId: Long?): Boolean =
+        name.isNotEmpty() && categoryDao.getAll().none {
+            it.id != exceptId && it.type == type && it.name.equals(name, ignoreCase = true)
+        }
+
+    /**
+     * Törli a kategóriát. Ha tartozik hozzá tétel vagy ismétlődő szabály, azokat előbb
+     * átteszi a [moveToId] kategóriába; cél nélkül ilyenkor nem töröl semmit.
+     */
+    suspend fun deleteCategory(category: CategoryEntity, moveToId: Long?): CategoryDeleteResult =
+        database.withTransaction {
+            val inUse = transactionDao.countByCategory(category.id) > 0 ||
+                recurringDao.countByCategory(category.id) > 0
+            val target = categoryDao.getAll().firstOrNull {
+                it.id == moveToId && it.id != category.id && it.type == category.type
+            }
+            if (inUse && target == null) {
+                CategoryDeleteResult.NEEDS_TARGET
+            } else {
+                if (target != null) {
+                    transactionDao.moveToCategory(category.id, target.id)
+                    recurringDao.moveToCategory(category.id, target.id)
+                }
+                categoryDao.deleteById(category.id)
+                CategoryDeleteResult.DELETED
+            }
+        }
 
     suspend fun updateCategoryLimit(categoryId: Long, monthlyLimit: Double?) {
         categoryDao.updateMonthlyLimit(categoryId, monthlyLimit)
     }
 
-    suspend fun importTransactions(rows: List<ImportedTransactionRow>): Int {
-        if (rows.isEmpty()) return 0
+    /** Új szabály (id = 0) vagy meglévő módosítása. */
+    suspend fun saveRecurring(rule: RecurringTransactionEntity, includeCurrentMonth: Boolean) {
+        database.withTransaction {
+            val start = RecurringSchedule.startingPoint(rule.dayOfMonth, includeCurrentMonth)
+            val existing = recurringDao.getById(rule.id)
+            if (existing == null) {
+                recurringDao.insert(rule.copy(id = 0, lastGeneratedMonth = start))
+            } else {
+                // A már rögzített hónap akkor sem jön létre újra, ha a nap megváltozik.
+                recurringDao.update(
+                    rule.copy(
+                        isActive = existing.isActive,
+                        lastGeneratedMonth = maxOf(existing.lastGeneratedMonth, start)
+                    )
+                )
+            }
+        }
+    }
 
-        val existingCategories = categoryDao.getAllCategories().first().toMutableList()
+    /** Visszakapcsoláskor a szünet alatt kimaradt hónapokat nem pótolja. */
+    suspend fun setRecurringActive(id: Long, isActive: Boolean) {
+        database.withTransaction {
+            val rule = recurringDao.getById(id) ?: return@withTransaction
+            val lastMonth = if (isActive && !rule.isActive) {
+                maxOf(
+                    rule.lastGeneratedMonth,
+                    RecurringSchedule.startingPoint(rule.dayOfMonth, includeCurrentMonth = false)
+                )
+            } else {
+                rule.lastGeneratedMonth
+            }
+            recurringDao.update(rule.copy(isActive = isActive, lastGeneratedMonth = lastMonth))
+        }
+    }
+
+    suspend fun deleteRecurring(rule: RecurringTransactionEntity) {
+        recurringDao.delete(rule)
+    }
+
+    /** Rögzíti az esedékes ismétlődő tételeket; visszaadja, hány új tétel született. */
+    suspend fun processDueRecurring(): Int = database.withTransaction {
+        var created = 0
+        recurringDao.getAll().filter { it.isActive }.forEach { rule ->
+            val due = RecurringSchedule.dueOccurrences(rule.lastGeneratedMonth, rule.dayOfMonth)
+            due.forEach { occurrence ->
+                transactionDao.insert(
+                    TransactionEntity(
+                        title = rule.title,
+                        amount = rule.amount,
+                        type = rule.type,
+                        categoryId = rule.categoryId,
+                        date = occurrence.date,
+                        note = rule.note
+                    )
+                )
+            }
+            if (due.isNotEmpty()) {
+                recurringDao.update(rule.copy(lastGeneratedMonth = due.last().monthIndex))
+                created += due.size
+            }
+        }
+        created
+    }
+
+    /** A mentés tartalma és a benne lévő tételek száma. */
+    suspend fun exportCsv(): Pair<String, Int> {
+        val transactions = allTransactions.first()
+        val csv = BudgetCsv.encode(transactions, allCategories.first(), allRecurring.first())
+        return csv to transactions.size
+    }
+
+    /**
+     * Egyetlen adatbázis-tranzakcióban fut: hiba esetén semmi nem marad félig betöltve.
+     * A már meglévő tételeket kihagyja; a kategóriák színét és keretét a mentés felülírja.
+     */
+    suspend fun importBackup(backup: ParsedBackup): ImportSummary = database.withTransaction {
+        val categories = categoryDao.getAll().toMutableList()
+
+        backup.categories.forEach { row ->
+            val index = categories.indexOfFirst { it.matches(row.name, row.type) }
+            if (index >= 0) {
+                val updated = categories[index].copy(
+                    colorHex = row.colorHex,
+                    monthlyLimit = row.monthlyLimit
+                )
+                categoryDao.update(updated)
+                categories[index] = updated
+            } else {
+                insertCategory(categories, row.name, row.type, row.colorHex, row.monthlyLimit)
+            }
+        }
+
+        suspend fun categoryIdFor(name: String, type: TransactionType): Long =
+            categories.firstOrNull { it.matches(name, type) }?.id
+                ?: insertCategory(categories, name, type, palette[categories.size % palette.size], null)
+
+        // Darabszámot vezetünk, így két valóban azonos tétel sem vész el a mentésből.
+        val remaining = transactionDao.getAll()
+            .groupingBy { transactionKey(it.date, it.type, it.title, it.amount, it.note) }
+            .eachCount()
+            .toMutableMap()
+        var inserted = 0
+        var duplicates = 0
+        backup.transactions.forEach { row ->
+            val key = transactionKey(row.date, row.type, row.title, row.amount, row.note)
+            val count = remaining[key] ?: 0
+            if (count > 0) {
+                remaining[key] = count - 1
+                duplicates++
+            } else {
+                transactionDao.insert(
+                    TransactionEntity(
+                        title = row.title,
+                        amount = row.amount,
+                        type = row.type,
+                        categoryId = categoryIdFor(row.categoryName, row.type),
+                        date = row.date,
+                        note = row.note
+                    )
+                )
+                inserted++
+            }
+        }
+
+        val existingRules = recurringDao.getAll()
+        var recurringInserted = 0
+        backup.recurring.forEach { row ->
+            val exists = existingRules.any {
+                it.title == row.title && it.amount == row.amount &&
+                    it.type == row.type && it.dayOfMonth == row.dayOfMonth
+            }
+            if (!exists) {
+                recurringDao.insert(
+                    RecurringTransactionEntity(
+                        title = row.title,
+                        amount = row.amount,
+                        type = row.type,
+                        categoryId = categoryIdFor(row.categoryName, row.type),
+                        dayOfMonth = row.dayOfMonth,
+                        note = row.note,
+                        isActive = row.isActive,
+                        lastGeneratedMonth = row.lastGeneratedMonth
+                    )
+                )
+                recurringInserted++
+            }
+        }
+
+        ImportSummary(inserted, duplicates, recurringInserted)
+    }
+
+    private suspend fun insertCategory(
+        categories: MutableList<CategoryEntity>,
+        name: String,
+        type: TransactionType,
+        colorHex: Long,
+        monthlyLimit: Double?
+    ): Long {
+        val category = CategoryEntity(
+            name = name,
+            colorHex = colorHex,
+            type = type,
+            monthlyLimit = monthlyLimit
+        )
+        val id = categoryDao.insert(category)
+        categories.add(category.copy(id = id))
+        return id
+    }
+
+    private fun CategoryEntity.matches(name: String, type: TransactionType): Boolean =
+        this.type == type && this.name.equals(name, ignoreCase = true)
+
+    /**
+     * A tétel azonosítója a duplikátumkereséshez. A kategória szándékosan kimarad: ha a
+     * mentés óta átnevezték vagy áthelyezték, a tétel akkor is ugyanaz.
+     */
+    private fun transactionKey(
+        date: Long,
+        type: TransactionType,
+        title: String,
+        amount: Double,
+        note: String?
+    ): List<Any?> = listOf(date, type, title.trim(), amount, note?.trim()?.ifEmpty { null })
+
+    private companion object {
         val palette = listOf(
             0xFF4CAF50L, 0xFF2196F3L, 0xFFFF9800L, 0xFF9C27B0L,
             0xFFF44336L, 0xFF607D8BL, 0xFF009688L, 0xFF8BC34AL
         )
-        var colorIndex = existingCategories.size
-
-        var insertedCount = 0
-        for (row in rows) {
-            val matchedCategory = existingCategories.firstOrNull {
-                it.name.equals(row.categoryName, ignoreCase = true) && it.type == row.type
-            }
-
-            val categoryId = if (matchedCategory != null) {
-                matchedCategory.id
-            } else {
-                val newCategory = CategoryEntity(
-                    name = row.categoryName,
-                    colorHex = palette[colorIndex % palette.size],
-                    type = row.type,
-                    monthlyLimit = null
-                )
-                colorIndex++
-                val newId = categoryDao.insert(newCategory)
-                existingCategories.add(newCategory.copy(id = newId))
-                newId
-            }
-
-            transactionDao.insert(
-                TransactionEntity(
-                    title = row.title,
-                    amount = row.amount,
-                    type = row.type,
-                    categoryId = categoryId,
-                    date = row.date,
-                    note = row.note
-                )
-            )
-            insertedCount++
-        }
-        return insertedCount
     }
 }
