@@ -1,2 +1,5 @@
-- Színek: ⋮ → Színek menüben hét elem színe állítható külön-külön, csúszkákkal
-- Tételek: zöld napi fejléc a dátummal, a nap nevével és a napi egyenleggel
+- Új, tömörebb kinézet zöld fejléccel
+- Új tétel panel számológéppel: összeadhatsz, szorozhatsz beírás közben
+- Plusz gomb középen, minden lapról elérhető
+- Keretek: naponta mennyit költhetsz még a hónap végéig
+- Hat kész színtéma: ⋮ → Színek és témák

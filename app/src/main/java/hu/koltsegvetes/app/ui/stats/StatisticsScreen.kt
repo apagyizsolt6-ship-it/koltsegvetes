@@ -2,7 +2,6 @@ package hu.koltsegvetes.app.ui.stats
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,13 +15,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,9 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.CategoryEntity
 import hu.koltsegvetes.app.data.local.TransactionType
+import hu.koltsegvetes.app.ui.components.AppHeader
 import hu.koltsegvetes.app.ui.components.CategoryBadge
-import hu.koltsegvetes.app.ui.components.CategoryDonut
-import hu.koltsegvetes.app.ui.components.PeriodBar
+import hu.koltsegvetes.app.ui.components.HeaderActions
 import hu.koltsegvetes.app.ui.components.ProgressLine
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.components.TransactionTypeSelector
@@ -54,16 +49,17 @@ import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatPercent
 import hu.koltsegvetes.app.util.monthNumber
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
+import kotlin.math.abs
 
 private val shortMonths = listOf(
     "jan.", "febr.", "márc.", "ápr.", "máj.", "jún.",
     "júl.", "aug.", "szept.", "okt.", "nov.", "dec."
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticsScreen(
     viewModel: BudgetViewModel,
+    headerActions: HeaderActions,
     onOpenCategory: (CategoryEntity) -> Unit,
     bottomBar: @Composable () -> Unit
 ) {
@@ -75,183 +71,180 @@ fun StatisticsScreen(
 
     Scaffold(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
-        topBar = { TopAppBar(title = { Text("Statisztika", fontWeight = FontWeight.Bold) }) },
+        topBar = {
+            AppHeader(
+                balance = uiState.totalBalance,
+                period = uiState.period,
+                onPeriodChange = viewModel::selectPeriod,
+                actions = headerActions
+            )
+        },
         bottomBar = bottomBar
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            item(key = "period") {
-                PeriodBar(period = uiState.period, onPeriodChange = viewModel::selectPeriod)
-            }
             item(key = "type") {
-                TransactionTypeSelector(selected = type, onSelect = { type = it })
-            }
-            item(key = "numbers") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NumberCard("Összesen", total, Modifier.weight(1f))
-                    NumberCard("Napi átlag", total / uiState.elapsedDays, Modifier.weight(1f))
-                }
-            }
-            item(key = "trend") {
-                TrendCard(
-                    title = if (isExpense) "Kiadás havonta" else "Bevétel havonta",
-                    months = if (isExpense) uiState.expenseTrend else uiState.incomeTrend,
-                    selected = uiState.period,
-                    onSelect = viewModel::selectPeriod
+                TransactionTypeSelector(
+                    selected = type,
+                    onSelect = { type = it },
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)
                 )
             }
-            item(key = "donut") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CategoryDonut(
-                        shares = shares,
-                        total = total,
-                        label = if (isExpense) "Kiadás" else "Bevétel"
-                    )
-                }
+            item(key = "trend") {
+                TrendSummary(
+                    total = total,
+                    isExpense = isExpense,
+                    dailyAverage = total / uiState.elapsedDays,
+                    months = if (isExpense) uiState.expenseTrend else uiState.incomeTrend,
+                    period = uiState.period,
+                    onSelect = viewModel::selectPeriod
+                )
             }
             if (shares.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         text = "Ebben az időszakban nincs ilyen tétel.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
             items(items = shares, key = { it.category.id }) { share ->
-                ShareRow(share = share, onClick = { onOpenCategory(share.category) })
+                ShareRow(share = share, largest = shares.first().fraction, onClick = { onOpenCategory(share.category) })
             }
         }
     }
 }
 
+/** Az időszak összege és az utolsó hat hónap; egy oszlop megérintése arra a hónapra vált. */
 @Composable
-private fun NumberCard(label: String, amount: Double, modifier: Modifier) {
-    SlotSurface(ColorSlot.INFO_CARD) { background ->
-        Card(
-            modifier = modifier,
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = background)
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = formatCurrency(amount),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
-
-/** Hat hónap oszlopai; egy oszlop megérintése arra a hónapra vált. */
-@Composable
-private fun TrendCard(
-    title: String,
+private fun TrendSummary(
+    total: Double,
+    isExpense: Boolean,
+    dailyAverage: Double,
     months: List<MonthTotal>,
-    selected: Period,
+    period: Period,
     onSelect: (Period) -> Unit
 ) {
-    val highest = months.maxOfOrNull { it.amount } ?: 0.0
-    SlotSurface(ColorSlot.INFO_CARD) { background ->
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = background)
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    months.forEach { item ->
-                        val isSelected = item.month == selected
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClickLabel = item.month.label()) { onSelect(item.month) }
-                                .padding(vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = formatCompact(item.amount),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val fraction = if (highest > 0) (item.amount / highest).toFloat() else 0f
-                            Box(
-                                modifier = Modifier
-                                    .width(24.dp)
-                                    .height(2.dp + 98.dp * fraction)
-                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                    .background(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = if (isSelected) 1f else 0.45f)
-                                    )
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = shortMonths[monthNumber(item.month)],
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
+    Column(modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 12.dp)) {
+        Text(
+            text = "${if (isExpense) "Kiadás" else "Bevétel"}: ${formatCurrency(total)}",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        val comparison = months.getOrNull(months.size - 2)
+            ?.takeIf { period == months.last().month }
+            ?.let { compareWithPrevious(total - it.amount) }
+        Text(
+            text = listOfNotNull(comparison, "Napi átlag: ${formatCurrency(dailyAverage)}").joinToString("\n"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            val highest = months.maxOfOrNull { it.amount } ?: 0.0
+            months.forEach { item ->
+                MonthBar(
+                    item = item,
+                    fraction = if (highest > 0) (item.amount / highest).toFloat() else 0f,
+                    isSelected = item.month == period,
+                    onClick = { onSelect(item.month) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
+private fun compareWithPrevious(difference: Double): String = when {
+    abs(difference) < 1 -> "Ugyanannyi, mint az előző hónapban"
+    difference > 0 -> "${formatCurrency(difference)} több, mint az előző hónapban"
+    else -> "${formatCurrency(-difference)} kevesebb, mint az előző hónapban"
+}
+
 @Composable
-private fun ShareRow(share: CategoryShare, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClickLabel = "Tételek megnyitása", onClick = onClick)
+private fun MonthBar(
+    item: MonthTotal,
+    fraction: Float,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = item.month.label(), onClick = onClick)
             .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CategoryBadge(category = share.category)
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row {
-                Text(
-                    text = share.category.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = formatCurrency(share.amount),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = formatPercent(share.fraction),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(48.dp)
+        Text(
+            text = formatCompact(item.amount),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .width(34.dp)
+                .height(2.dp + 88.dp * fraction)
+                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isSelected) 1f else 0.4f))
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = shortMonths[monthNumber(item.month)],
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** A csík a legnagyobb kategóriához mér, hogy a kisebbek is összevethetők legyenek. */
+@Composable
+private fun ShareRow(share: CategoryShare, largest: Float, onClick: () -> Unit) {
+    SlotSurface(ColorSlot.INFO_CARD) { background ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(background)
+                .clickable(onClickLabel = "Tételek megnyitása", onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CategoryBadge(category = share.category, size = 34.dp)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row {
+                    Text(
+                        text = share.category.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = formatCurrency(share.amount),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = formatPercent(share.fraction),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(46.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                ProgressLine(
+                    fraction = share.fraction / largest,
+                    color = Color(share.category.colorHex)
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            ProgressLine(fraction = share.fraction, color = Color(share.category.colorHex))
         }
     }
 }

@@ -1,14 +1,20 @@
 package hu.koltsegvetes.app.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -17,7 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import hu.koltsegvetes.app.data.local.CategoryEntity
@@ -25,27 +36,49 @@ import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.util.AmountParser
 import hu.koltsegvetes.app.util.formatCurrency
 
+/** Kiadás és bevétel közti váltó. */
 @Composable
 fun TransactionTypeSelector(
     selected: TransactionType,
-    onSelect: (TransactionType) -> Unit
+    onSelect: (TransactionType) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(3.dp)
+            .selectableGroup()
     ) {
-        FilterChip(
-            selected = selected == TransactionType.EXPENSE,
-            onClick = { onSelect(TransactionType.EXPENSE) },
-            label = { Text("Kiadás") },
-            modifier = Modifier.weight(1f)
-        )
-        FilterChip(
-            selected = selected == TransactionType.INCOME,
-            onClick = { onSelect(TransactionType.INCOME) },
-            label = { Text("Bevétel") },
-            modifier = Modifier.weight(1f)
-        )
+        listOf(
+            TransactionType.EXPENSE to "Kiadás",
+            TransactionType.INCOME to "Bevétel"
+        ).forEach { (type, label) ->
+            val isSelected = type == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent
+                    )
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(type) }),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
     }
 }
 

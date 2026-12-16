@@ -17,23 +17,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,9 +44,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hu.koltsegvetes.app.ui.components.DetailTopBar
+import hu.koltsegvetes.app.ui.theme.AppTheme
 import hu.koltsegvetes.app.ui.theme.ColorSlot
 import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.ui.theme.defaultSlotColor
@@ -64,29 +63,16 @@ private val presets = listOf(
     0xFFFFCC80L, 0xFFEF6C00L, 0xFFFFF59DL, 0xFFBCAAA4L, 0xFFCFD8DCL, 0xFF37474FL
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val THEME_COLUMNS = 3
+
 @Composable
 fun ColorsScreen(viewModel: ColorsViewModel, onBack: () -> Unit) {
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
     val colors by viewModel.colors.collectAsStateWithLifecycle()
-    var openSlot by rememberSaveable { mutableStateOf<ColorSlot?>(ColorSlot.DAY_HEADER) }
-    var showResetAll by rememberSaveable { mutableStateOf(false) }
+    var openSlot by rememberSaveable { mutableStateOf<ColorSlot?>(null) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Színek", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza")
-                    }
-                },
-                actions = {
-                    TextButton(enabled = colors.isNotEmpty(), onClick = { showResetAll = true }) {
-                        Text("Mind alaphelyzetbe")
-                    }
-                }
-            )
-        }
+        topBar = { DetailTopBar(title = "Színek és témák", onBack = onBack) }
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
@@ -95,12 +81,28 @@ fun ColorsScreen(viewModel: ColorsViewModel, onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "hint") {
-                Text(
-                    text = "Koppints egy elemre, és állítsd be a színét. A változás azonnal érvényes, " +
-                        "a feliratok színe magától igazodik.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            item(key = "themes") {
+                SectionTitle(
+                    title = "Kész témák",
+                    hint = "Az egész appot átszínezi, az egyenként beállított színek törlődnek."
+                )
+            }
+            items(items = AppTheme.entries.chunked(THEME_COLUMNS), key = { it.first().key }) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { option ->
+                        ThemeOption(
+                            theme = option,
+                            isSelected = option == theme,
+                            onClick = { viewModel.selectTheme(option) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            item(key = "slots") {
+                SectionTitle(
+                    title = "Egyenként is állítható",
+                    hint = "Koppints egy elemre. A feliratok színe magától igazodik."
                 )
             }
             items(items = ColorSlot.entries, key = { it.key }) { slot ->
@@ -123,23 +125,61 @@ fun ColorsScreen(viewModel: ColorsViewModel, onBack: () -> Unit) {
             }
         }
     }
+}
 
-    if (showResetAll) {
-        AlertDialog(
-            onDismissRequest = { showResetAll = false },
-            title = { Text("Visszaállítod az összes színt?") },
-            text = { Text("Minden elem az eredeti színét kapja vissza.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetAll()
-                        showResetAll = false
-                    }
-                ) {
-                    Text("Visszaállítás")
-                }
-            },
-            dismissButton = { TextButton(onClick = { showResetAll = false }) { Text("Mégse") } }
+@Composable
+private fun SectionTitle(title: String, hint: String) {
+    Column(modifier = Modifier.padding(top = 8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun ThemeOption(theme: AppTheme, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .border(
+                    width = if (isSelected) 3.dp else 0.dp,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                    shape = shape
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .background(Color(theme.main))
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .background(Color(theme.band))
+            )
+        }
+        Text(
+            text = theme.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(vertical = 5.dp)
         )
     }
 }
@@ -193,8 +233,8 @@ private fun ColorEditor(
         lightness = color.lightness
     }
 
-    // Visszaállítás után a csúszkák is az alapszínre ugranak
-    LaunchedEffect(isCustom) {
+    // Visszaállítás vagy témaváltás után a csúszkák is az alapszínre ugranak
+    LaunchedEffect(if (isCustom) null else argb) {
         if (!isCustom) show(argb)
     }
 

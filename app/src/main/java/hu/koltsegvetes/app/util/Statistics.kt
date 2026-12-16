@@ -38,6 +38,13 @@ fun elapsedDays(period: Period, firstTransaction: Long?, now: Long): Int {
     return ((end - start) / 86_400_000.0).roundToInt().coerceAtLeast(1)
 }
 
+/** Hány nap van még a hónapból a maival együtt; lezárt vagy jövőbeli hónapnál null. */
+fun remainingDays(month: Period, now: Long): Int? {
+    if (now !in month) return null
+    val today = Period.of(PeriodType.DAY, now)
+    return ((month.end - today.start) / 86_400_000.0).roundToInt().coerceAtLeast(1)
+}
+
 /** Szűk helyre: 950, 56 e, 461 e, 1,2 M. */
 fun formatCompact(amount: Double): String = when {
     amount < 1_000 -> amount.roundToLong().toString()

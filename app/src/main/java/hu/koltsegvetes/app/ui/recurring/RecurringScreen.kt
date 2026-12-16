@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,7 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.RecurringWithCategory
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.ui.components.CategoryBadge
+import hu.koltsegvetes.app.ui.components.DetailTopBar
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.theme.ColorSlot
 import hu.koltsegvetes.app.ui.theme.SlotSurface
@@ -50,7 +48,6 @@ import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatDate
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecurringScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -61,14 +58,7 @@ fun RecurringScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
     Scaffold(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
-            TopAppBar(
-                title = { Text("Ismétlődő tételek", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza")
-                    }
-                }
-            )
+            DetailTopBar(title = "Ismétlődő tételek", onBack = onBack)
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {

@@ -13,8 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.ViewWeek
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
@@ -39,10 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,73 +44,67 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import hu.koltsegvetes.app.ui.theme.ColorSlot
-import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.util.DateUtils
 import hu.koltsegvetes.app.util.Period
 import hu.koltsegvetes.app.util.PeriodType
 
-private enum class PeriodPicker { MENU, DAY, RANGE }
+/** Melyik időszakválasztó ablak van nyitva. */
+enum class PeriodPicker { MENU, DAY, RANGE }
 
-/** Léptethető időszak; a felirat megérintése megnyitja az időszakválasztót. */
+/** Léptethető időszak; a felirat megérintése megnyitja a választót. */
 @Composable
-fun PeriodBar(period: Period, onPeriodChange: (Period) -> Unit) {
-    var picker by rememberSaveable { mutableStateOf<PeriodPicker?>(null) }
+fun PeriodStepper(period: Period, onPeriodChange: (Period) -> Unit, onOpenPicker: () -> Unit) {
     val canStep = period.type != PeriodType.ALL
 
-    SlotSurface(ColorSlot.PERIOD_BAR) { background ->
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = background)
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onPeriodChange(period.shifted(-1)) }, enabled = canStep) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Előző időszak")
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = "Időszak választása", onClick = onOpenPicker)
+                .padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { onPeriodChange(period.shifted(-1)) }, enabled = canStep) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Előző időszak")
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClickLabel = "Időszak választása") { picker = PeriodPicker.MENU }
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = period.label(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                }
-                IconButton(onClick = { onPeriodChange(period.shifted(1)) }, enabled = canStep) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Következő időszak")
-                }
-            }
+            Text(
+                text = period.label(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        IconButton(onClick = { onPeriodChange(period.shifted(1)) }, enabled = canStep) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Következő időszak")
         }
     }
+}
 
+@Composable
+fun PeriodPickers(
+    picker: PeriodPicker?,
+    period: Period,
+    onPickerChange: (PeriodPicker?) -> Unit,
+    onPeriodChange: (Period) -> Unit
+) {
+    val close = { onPickerChange(null) }
     val select: (Period) -> Unit = {
         onPeriodChange(it)
-        picker = null
+        close()
     }
     when (picker) {
         PeriodPicker.MENU -> PeriodSheet(
             current = period,
             onSelect = select,
-            onPickDay = { picker = PeriodPicker.DAY },
-            onPickRange = { picker = PeriodPicker.RANGE },
-            onDismiss = { picker = null }
+            onPickDay = { onPickerChange(PeriodPicker.DAY) },
+            onPickRange = { onPickerChange(PeriodPicker.RANGE) },
+            onDismiss = close
         )
-        PeriodPicker.DAY -> DayPicker(period, onSelect = select, onDismiss = { picker = null })
-        PeriodPicker.RANGE -> RangePicker(period, onSelect = select, onDismiss = { picker = null })
+        PeriodPicker.DAY -> DayPicker(period, onSelect = select, onDismiss = close)
+        PeriodPicker.RANGE -> RangePicker(period, onSelect = select, onDismiss = close)
         null -> Unit
     }
 }

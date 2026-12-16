@@ -22,6 +22,7 @@ import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.categoryShares
 import hu.koltsegvetes.app.util.elapsedDays
 import hu.koltsegvetes.app.util.monthlyTotals
+import hu.koltsegvetes.app.util.remainingDays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +49,8 @@ data class BudgetUiState(
     val periodIncome: Double = 0.0,
     val periodExpense: Double = 0.0,
     val elapsedDays: Int = 1,
+    /** A keret hónapjából hátralévő napok a maival együtt; nem az aktuális hónapnál null. */
+    val remainingDays: Int? = null,
     val expenseShares: List<CategoryShare> = emptyList(),
     val incomeShares: List<CategoryShare> = emptyList(),
     /** A keretek mindig egy teljes hónapra szólnak, bármilyen időszak van kiválasztva. */
@@ -102,6 +105,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             periodIncome = inPeriod.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
             periodExpense = inPeriod.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
             elapsedDays = elapsedDays(period, all.minOfOrNull { it.date }, now),
+            remainingDays = remainingDays(budgetMonth, now),
             expenseShares = categoryShares(sortedCategories, inPeriod, TransactionType.EXPENSE),
             incomeShares = categoryShares(sortedCategories, inPeriod, TransactionType.INCOME),
             budgetMonth = budgetMonth,
@@ -219,13 +223,10 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Új tétel (id = 0) vagy meglévő módosítása; ha az időszakon kívülre esik, a hónapjára vált. */
-    fun saveTransaction(transaction: TransactionEntity) =
+    fun saveTransaction(transaction: TransactionEntity, repeatMonthly: Boolean) =
         launchSafely("A tétel mentése nem sikerült") {
-            if (transaction.id == 0L) {
-                repository.addTransaction(transaction)
-            } else {
-                repository.updateTransaction(transaction)
-            }
+            repository.saveTransaction(transaction, repeatMonthly)
+            if (repeatMonthly) showMessage("Elmentve, minden hónapban ismétlődik.")
             if (transaction.date !in selectedPeriod.value) {
                 selectedPeriod.value = Period.of(PeriodType.MONTH, transaction.date)
             }

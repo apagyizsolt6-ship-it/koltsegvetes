@@ -2,86 +2,62 @@ package hu.koltsegvetes.app.ui.transactions
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hu.koltsegvetes.app.data.local.TransactionEntity
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
+import hu.koltsegvetes.app.ui.components.AppHeader
 import hu.koltsegvetes.app.ui.components.CategoryBadge
-import hu.koltsegvetes.app.ui.components.CategoryDialog
-import hu.koltsegvetes.app.ui.components.PeriodBar
-import hu.koltsegvetes.app.ui.components.QuickAddSheet
+import hu.koltsegvetes.app.ui.components.HeaderActions
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
-import hu.koltsegvetes.app.ui.components.TransactionDialog
 import hu.koltsegvetes.app.ui.theme.ColorSlot
-import hu.koltsegvetes.app.ui.theme.LocalSlotColors
 import hu.koltsegvetes.app.ui.theme.SlotSurface
-import hu.koltsegvetes.app.ui.theme.readableOn
-import hu.koltsegvetes.app.ui.theme.slotColor
-import hu.koltsegvetes.app.util.Period
+import hu.koltsegvetes.app.ui.theme.usesSingleTextColor
 import hu.koltsegvetes.app.util.PeriodType
 import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatDate
+import hu.koltsegvetes.app.util.formatDayNumber
+import hu.koltsegvetes.app.util.formatMonth
 import hu.koltsegvetes.app.util.formatSigned
+import hu.koltsegvetes.app.util.formatWeekday
 import hu.koltsegvetes.app.util.matchesSearch
+import hu.koltsegvetes.app.util.relativeDay
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(
     viewModel: BudgetViewModel,
+    headerActions: HeaderActions,
     searchQuery: String?,
-    onSearchChange: (String?) -> Unit,
-    onOpenRecurring: () -> Unit,
+    onSearchChange: (String) -> Unit,
+    onEdit: (TransactionEntity) -> Unit,
     bottomBar: @Composable () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showQuickAdd by rememberSaveable { mutableStateOf(false) }
-    var newInCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var newCategoryType by rememberSaveable { mutableStateOf<TransactionType?>(null) }
-    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val found = uiState.transactions.filter {
         matchesSearch(
             searchQuery.orEmpty(),
@@ -95,86 +71,61 @@ fun TransactionsScreen(
     Scaffold(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
-            TopAppBar(
-                title = { Text("Tételek", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = onOpenRecurring) {
-                        Icon(Icons.Default.Repeat, contentDescription = "Ismétlődő tételek")
-                    }
-                    IconButton(onClick = { onSearchChange(if (searchQuery == null) "" else null) }) {
-                        Icon(
-                            imageVector = if (searchQuery == null) Icons.Default.Search else Icons.Default.Close,
-                            contentDescription = if (searchQuery == null) "Keresés" else "Keresés bezárása"
-                        )
-                    }
-                }
+            AppHeader(
+                balance = uiState.totalBalance,
+                period = uiState.period,
+                onPeriodChange = viewModel::selectPeriod,
+                actions = headerActions
             )
         },
-        bottomBar = bottomBar,
-        floatingActionButton = {
-            val buttonColor = slotColor(ColorSlot.ADD_BUTTON)
-            FloatingActionButton(
-                onClick = { showQuickAdd = true },
-                containerColor = buttonColor,
-                contentColor = readableOn(buttonColor)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Új tétel")
-            }
-        }
+        bottomBar = bottomBar
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            item(key = "period") {
-                PeriodBar(period = uiState.period, onPeriodChange = viewModel::selectPeriod)
-            }
             if (searchQuery != null) {
                 item(key = "search") {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        label = { Text("Keresés név, kategória vagy megjegyzés szerint") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item(key = "result") {
-                    Text(
-                        text = "${found.size} találat • ${formatSigned(balanceOf(found.map { it.transaction }))}",
-                        style = MaterialTheme.typography.titleSmall
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchChange,
+                            label = { Text("Név, kategória vagy megjegyzés") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "${found.size} találat, összesen " +
+                                formatSigned(balanceOf(found.map { it.transaction })),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
                 }
             } else {
                 item(key = "balance") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Havi nézetben a két doboz ugyanazt mutatná, ott az első a teljes egyenleg
-                        if (uiState.period.type == PeriodType.MONTH) {
-                            BalanceCard("Teljes egyenleg", uiState.totalBalance, Modifier.weight(1f))
-                        } else {
-                            BalanceCard("Havi egyenleg", uiState.monthBalance, Modifier.weight(1f))
-                        }
-                        BalanceCard(
-                            label = balanceLabel(uiState.period.type),
-                            amount = uiState.periodBalance,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    BalanceStrip(
+                        periodType = uiState.period.type,
+                        totalBalance = uiState.totalBalance,
+                        monthBalance = uiState.monthBalance,
+                        periodBalance = uiState.periodBalance
+                    )
                 }
             }
             if (days.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         text = if (searchQuery.isNullOrBlank()) {
-                            "Ebben az időszakban még nincsenek rögzített tételek."
+                            "Ebben az időszakban még nincs tétel. A plusz gombbal vehetsz fel újat."
                         } else {
                             "Nincs találat ebben az időszakban. Próbáld hosszabb időszakkal."
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                     )
                 }
             }
@@ -186,180 +137,52 @@ fun TransactionsScreen(
                     )
                 }
                 items(items = dayItems, key = { it.transaction.id }) { item ->
-                    TransactionItemCard(
-                        item = item,
-                        onEdit = { editingId = item.transaction.id },
-                        onDelete = { viewModel.deleteTransaction(item.transaction) }
-                    )
+                    TransactionRow(item = item, onClick = { onEdit(item.transaction) })
                 }
             }
         }
     }
-
-    if (showQuickAdd) {
-        QuickAddSheet(
-            categories = uiState.categories,
-            expenseShares = uiState.expenseShares,
-            incomeShares = uiState.incomeShares,
-            onCategoryClick = {
-                showQuickAdd = false
-                newInCategoryId = it.id
-            },
-            onAddCategory = {
-                showQuickAdd = false
-                newCategoryType = it
-            },
-            onDismiss = { showQuickAdd = false }
-        )
-    }
-
-    uiState.categories.firstOrNull { it.id == newInCategoryId }?.let { category ->
-        TransactionDialog(
-            initial = null,
-            defaultDate = uiState.period.defaultDate(),
-            categories = uiState.categories,
-            defaultCategory = category,
-            onDismiss = { newInCategoryId = null },
-            onSave = viewModel::saveTransaction
-        )
-    }
-
-    newCategoryType?.let { type ->
-        CategoryDialog(
-            initial = null,
-            defaultType = type,
-            usedColors = uiState.categories.map { it.colorHex },
-            onDismiss = { newCategoryType = null },
-            onConfirm = viewModel::saveCategory
-        )
-    }
-
-    uiState.transactions.firstOrNull { it.transaction.id == editingId }?.let { item ->
-        TransactionDialog(
-            initial = item.transaction,
-            defaultDate = item.transaction.date,
-            categories = uiState.categories,
-            onDismiss = { editingId = null },
-            onSave = viewModel::saveTransaction
-        )
-    }
 }
 
+/** Bal oldalon a havi, jobb oldalon a kiválasztott időszak egyenlege. */
 @Composable
-private fun TransactionItemCard(
-    item: TransactionWithCategory,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
+private fun BalanceStrip(
+    periodType: PeriodType,
+    totalBalance: Double,
+    monthBalance: Double,
+    periodBalance: Double
 ) {
-    val isExpense = item.transaction.type == TransactionType.EXPENSE
-    val amountColor = when {
-        // Egyedi háttéren a piros vagy a zöld olvashatatlan lehetne; az előjel ott is látszik
-        ColorSlot.ITEM_CARD in LocalSlotColors.current -> readableOn(slotColor(ColorSlot.ITEM_CARD))
-        isExpense -> Color(0xFFD32F2F)
-        else -> Color(0xFF388E3C)
-    }
-    val prefix = if (isExpense) "-" else "+"
-
-    SlotSurface(ColorSlot.ITEM_CARD) { background ->
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClickLabel = "Szerkesztés", onClick = onEdit),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = background)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CategoryBadge(category = item.category)
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.transaction.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    // Megnevezés nélküli tételnél a cím már a kategória neve
-                    if (item.transaction.title != item.category.name) {
-                        Text(
-                            text = item.category.name,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (!item.transaction.note.isNullOrBlank()) {
-                        Text(
-                            text = item.transaction.note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Text(
-                    text = "$prefix${formatCurrency(item.transaction.amount)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = amountColor
-                )
-
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "${item.transaction.title} törlése",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** Kiemelt napi fejléc: dátum, a hét napja és a nap egyenlege. */
-@Composable
-private fun DayHeader(date: Long, balance: Double) {
-    SlotSurface(ColorSlot.DAY_HEADER) { background ->
+    SlotSurface(ColorSlot.INFO_CARD) { background ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp)
-                .clip(RoundedCornerShape(12.dp))
                 .background(background)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = formatDate(date),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = dayName(date),
-                    style = MaterialTheme.typography.bodySmall
-                )
+            // Havi nézetben a két oldal ugyanazt mutatná, ott az első a teljes egyenleg
+            if (periodType == PeriodType.MONTH) {
+                BalanceNumber("Teljes egyenleg", totalBalance, Modifier.weight(1f))
+            } else {
+                BalanceNumber("Havi egyenleg", monthBalance, Modifier.weight(1f))
             }
-            Text(
-                text = formatSigned(balance),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            BalanceNumber(balanceLabel(periodType), periodBalance, Modifier.weight(1f))
         }
     }
 }
 
-private fun dayName(date: Long): String {
-    val today = Period.of(PeriodType.DAY, System.currentTimeMillis())
-    return when (date) {
-        in today -> "Ma"
-        in today.shifted(-1) -> "Tegnap"
-        in today.shifted(1) -> "Holnap"
-        else -> SimpleDateFormat("EEEE", Locale("hu", "HU")).format(Date(date))
+@Composable
+private fun BalanceNumber(label: String, amount: Double, modifier: Modifier) {
+    Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = formatCurrency(amount),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (amount < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -372,27 +195,87 @@ private fun balanceLabel(type: PeriodType): String = when (type) {
     PeriodType.RANGE -> "Időszak egyenlege"
 }
 
+/** Kiemelt napi sáv: a nap száma, neve és egyenlege. */
 @Composable
-private fun BalanceCard(label: String, amount: Double, modifier: Modifier) {
-    SlotSurface(ColorSlot.INFO_CARD) { background ->
-        Card(
-            modifier = modifier,
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = background)
+private fun DayHeader(date: Long, balance: Double) {
+    SlotSurface(ColorSlot.DAY_HEADER) { background ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(background)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = formatDayNumber(date),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.widthIn(min = 42.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = listOfNotNull(formatWeekday(date), relativeDay(date)).joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold
                 )
+                Text(text = formatMonth(date), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                text = formatSigned(balance),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(item: TransactionWithCategory, onClick: () -> Unit) {
+    val transaction = item.transaction
+    val isExpense = transaction.type == TransactionType.EXPENSE
+    val incomeColor = if (isSystemInDarkTheme()) Color(0xFF8FD6AE) else Color(0xFF0E6B4A)
+    val hasSingleColor = usesSingleTextColor(ColorSlot.ITEM_CARD)
+
+    SlotSurface(ColorSlot.ITEM_CARD) { background ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(background)
+                .clickable(onClickLabel = "Szerkesztés", onClick = onClick)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CategoryBadge(category = item.category, size = 38.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = transaction.title, style = MaterialTheme.typography.titleMedium)
+                    // Megnevezés nélküli tételnél a cím már a kategória neve
+                    val details = listOfNotNull(
+                        item.category.name.takeIf { it != transaction.title },
+                        transaction.note?.takeIf { it.isNotBlank() }
+                    )
+                    if (details.isNotEmpty()) {
+                        Text(
+                            text = details.joinToString(", "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
-                    text = formatCurrency(amount),
+                    text = formatSigned(if (isExpense) -transaction.amount else transaction.amount),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (amount < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    color = if (isExpense || hasSingleColor) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        incomeColor
+                    }
                 )
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

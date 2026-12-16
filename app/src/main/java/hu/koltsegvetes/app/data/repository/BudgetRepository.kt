@@ -10,9 +10,11 @@ import hu.koltsegvetes.app.data.local.RecurringWithCategory
 import hu.koltsegvetes.app.data.local.TransactionEntity
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
+import hu.koltsegvetes.app.util.DateUtils
 import hu.koltsegvetes.app.util.RecurringSchedule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import java.util.Calendar
 
 data class ImportSummary(
     val inserted: Int,
@@ -40,8 +42,33 @@ class BudgetRepository(private val database: BudgetDatabase) {
         transactionDao.insert(transaction)
     }
 
-    suspend fun updateTransaction(transaction: TransactionEntity) {
-        transactionDao.update(transaction)
+    /**
+     * Új tétel (id = 0) vagy meglévő módosítása. A [repeatMonthly] egy havi szabályt is
+     * létrehoz, amely a tétel hónapja utáni hónaptól rögzít.
+     */
+    suspend fun saveTransaction(transaction: TransactionEntity, repeatMonthly: Boolean) {
+        database.withTransaction {
+            if (transaction.id == 0L) {
+                transactionDao.insert(transaction)
+            } else {
+                transactionDao.update(transaction)
+            }
+            if (repeatMonthly) {
+                val date = Calendar.getInstance().apply { timeInMillis = transaction.date }
+                saveRecurring(
+                    RecurringTransactionEntity(
+                        title = transaction.title,
+                        amount = transaction.amount,
+                        type = transaction.type,
+                        categoryId = transaction.categoryId,
+                        dayOfMonth = date.get(Calendar.DAY_OF_MONTH),
+                        note = transaction.note,
+                        lastGeneratedMonth = DateUtils.monthIndex(date)
+                    ),
+                    includeCurrentMonth = false
+                )
+            }
+        }
     }
 
     suspend fun deleteTransaction(transaction: TransactionEntity) {
@@ -109,7 +136,9 @@ class BudgetRepository(private val database: BudgetDatabase) {
             val start = RecurringSchedule.startingPoint(rule.dayOfMonth, includeCurrentMonth)
             val existing = recurringDao.getById(rule.id)
             if (existing == null) {
-                recurringDao.insert(rule.copy(id = 0, lastGeneratedMonth = start))
+                recurringDao.insert(
+                    rule.copy(id = 0, lastGeneratedMonth = maxOf(rule.lastGeneratedMonth, start))
+                )
             } else {
                 // A már rögzített hónap akkor sem jön létre újra, ha a nap megváltozik.
                 recurringDao.update(
