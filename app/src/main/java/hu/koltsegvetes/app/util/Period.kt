@@ -31,6 +31,13 @@ data class Period(val type: PeriodType, val start: Long, val end: Long) {
         }
     }
 
+    /**
+     * Másik hosszúságú időszak ugyanott: a mai napot tartja meg, ha benne van, különben az
+     * időszak elejét. Az épp kiválasztott típusra váltva a mostani időszakra ugrik.
+     */
+    fun switchedTo(newType: PeriodType, now: Long = System.currentTimeMillis()): Period =
+        of(newType, if (newType == type || now in this) now else start)
+
     /** Új tétel alapdátuma: most, ha az időszakba esik, különben az időszak megfelelő napja. */
     fun defaultDate(now: Calendar = Calendar.getInstance()): Long {
         if (now.timeInMillis in this) return now.timeInMillis

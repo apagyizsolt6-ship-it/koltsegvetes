@@ -45,7 +45,6 @@ import hu.koltsegvetes.app.ui.theme.ThemeColors
 import hu.koltsegvetes.app.ui.theme.readableOn
 import hu.koltsegvetes.app.ui.theme.slotColor
 import hu.koltsegvetes.app.util.Period
-import hu.koltsegvetes.app.util.formatCurrency
 
 /** A fejléc keresője és menüje; minden lapon ugyanaz. */
 class HeaderActions(
@@ -60,13 +59,16 @@ class HeaderActions(
     val onCheckForUpdate: () -> Unit
 )
 
-/** A négy fő lap közös fejléce: egyenleg, kereső, menü és időszakválasztó. */
+/**
+ * A négy fő lap közös fejléce: az időszak hossza, kereső, menü és léptető. Ahol az időszak
+ * hossza kötött, ott a gombok helyén a [title] áll.
+ */
 @Composable
 fun AppHeader(
-    balance: Double,
     period: Period,
     onPeriodChange: (Period) -> Unit,
-    actions: HeaderActions
+    actions: HeaderActions,
+    title: String? = null
 ) {
     var picker by rememberSaveable { mutableStateOf<PeriodPicker?>(null) }
 
@@ -79,16 +81,21 @@ fun AppHeader(
                 .padding(start = 8.dp, top = 6.dp, end = 4.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp)
-                ) {
-                    Text("Teljes egyenleg", style = MaterialTheme.typography.bodySmall)
+                if (title == null) {
+                    PeriodChips(
+                        period = period,
+                        onPeriodChange = onPeriodChange,
+                        onOpenPicker = { picker = PeriodPicker.MENU },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
                     Text(
-                        text = formatCurrency(balance),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp)
                     )
                 }
                 IconButton(onClick = actions.onSearch) {

@@ -1,4 +1,2 @@
-- Ujjlenyomatos zár: ⋮ → Zár és automatikus mentés
-- Heti automatikus mentés az általad választott mappába
-- Saját kategóriasorrend: ⋮ → Kategóriák szerkesztése → fel-le nyíl
-- Gyakori tételek: a plusz gomb után egy koppintással felvehetők
+- Nap, Hét, Hó, Év gombok és naptár a fejlécben: egy koppintással válthatsz időszakot
+- A teljes egyenleg a Kategóriák lapon, a kördiagram mellett látható

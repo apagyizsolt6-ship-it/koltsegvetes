@@ -62,7 +62,7 @@ fun BudgetScreen(
         // A keret mindig egy hónapra szól, ezért itt hónapokat lehet léptetni
         topBar = {
             AppHeader(
-                balance = uiState.totalBalance,
+                title = "Havi keretek",
                 period = uiState.budgetMonth,
                 onPeriodChange = viewModel::selectPeriod,
                 actions = headerActions
