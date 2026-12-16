@@ -5,7 +5,8 @@ Android-alkalmazás (Kotlin, Jetpack Compose, Room) a havi bevételek és kiadá
 ## Funkciók
 
 - Tételek rögzítése, szerkesztése, dátumozása; törlés visszavonással
-- Havi kategóriakeretek
+- Kördiagram és kategóriánkénti megoszlás havonta
+- Saját kategóriák ikonnal, színnel és havi kerettel
 - Kategóriák átnevezése és törlése, a tételek áthelyezésével
 - Ismétlődő havi tételek. Az app megnyitásakor rögzíti az esedékeseket, a kimaradt hónapokat is pótolja
 - Frissítés az appból, a GitHub-kiadások alapján

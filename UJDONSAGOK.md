@@ -1,3 +1,5 @@
-- Az app jelzi, ha új verzió érhető el, és innen telepíthető is
-- Ismétlődő havi tételek
-- Kategóriák átnevezése és törlése
+- Kördiagram a havi kiadásokról és bevételekről, kategóriánkénti százalékkal
+- 66 választható ikon és több szín a kategóriákhoz
+- Koppints egy kategóriára, és már írhatod is be az összeget
+- Alsó menüsor: Áttekintés, Tételek, Ismétlődő, Kategóriák
+- A nem használt kategóriák egyszerre törölhetők
