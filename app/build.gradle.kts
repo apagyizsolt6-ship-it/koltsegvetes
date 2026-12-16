@@ -5,6 +5,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// A verziót a gradle.properties appVersion sora adja meg
+val appVersion = providers.gradleProperty("appVersion").get().trim()
+val (versionMajor, versionMinor, versionPatch) = appVersion.split(".").map { it.toInt() }
+
 android {
     namespace = "hu.koltsegvetes.app"
     compileSdk = 35
@@ -13,25 +17,29 @@ android {
         applicationId = "hu.koltsegvetes.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = versionMajor * 10_000 + versionMinor * 100 + versionPatch
+        versionName = appVersion
     }
 
-    signingConfigs {
-        // Közös debug kulcs a repóban: így minden CI-ben készült APK ugyanazzal az
-        // aláírással készül, és frissítésként telepíthető az előzőre. Kiadáshoz NE használd.
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+    // A kulcsot a CI adja át a GitHub Secretsből; a repóban nincs kulcs.
+    val signingKeystore = System.getenv("SIGNING_KEYSTORE_FILE")
+    if (signingKeystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(signingKeystore)
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "koltsegvetes"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
         }
     }
 
     buildTypes {
+        debug {
+            // Így a fejlesztői változat a kiadott app mellé települ, nem helyette
+            applicationIdSuffix = ".debug"
+        }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -50,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
