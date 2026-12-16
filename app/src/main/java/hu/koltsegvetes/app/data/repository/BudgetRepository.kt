@@ -28,4 +28,8 @@ class BudgetRepository(
     suspend fun addCategory(category: CategoryEntity) {
         categoryDao.insert(category)
     }
+
+    suspend fun updateCategoryLimit(categoryId: Long, monthlyLimit: Double?) {
+        categoryDao.updateMonthlyLimit(categoryId, monthlyLimit)
+    }
 }
