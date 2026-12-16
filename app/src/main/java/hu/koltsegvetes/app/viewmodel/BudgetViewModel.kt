@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -144,14 +145,30 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         statusMessageFlow.value = null
     }
 
+    fun addCustomCategory(
+        name: String,
+        colorHex: Long,
+        type: TransactionType,
+        monthlyLimit: Double?
+    ) {
+        viewModelScope.launch {
+            val created = repository.createCustomCategory(
+                name = name,
+                colorHex = colorHex,
+                type = type,
+                monthlyLimit = monthlyLimit
+            )
+            statusMessageFlow.value = if (created) {
+                "Új kategória létrehozva: ${name.trim()}"
+            } else {
+                "Már létezik ilyen nevű és típusú kategória."
+            }
+        }
+    }
+
     fun exportCsv(uri: Uri) {
         viewModelScope.launch {
-            val currentAllTransactions = uiState.value.transactions
-            // Ha van az adatbázisban több tétel az aktuális repository flow-ból, az exportálás az összes tételt menti
-            val allStored = runCatching {
-                kotlinx.coroutines.flow.firstOrNull(repository.allTransactions)
-            }.getOrNull() ?: currentAllTransactions
-
+            val allStored = repository.allTransactions.first()
             csvBackupManager.exportTransactionsToUri(uri, allStored)
                 .onSuccess { count ->
                     statusMessageFlow.value = "CSV export sikeres ($count tétel mentve)."
