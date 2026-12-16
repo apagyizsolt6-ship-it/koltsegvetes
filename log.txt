@@ -1,0 +1,80 @@
+12-16 21:24:04.578   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{6b75407 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-16 21:24:04.605   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{c131934 com.google.android.apps.messaging/10129} BLOCKED
+12-16 21:24:04.606   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{807c35d com.google.android.contacts/10155} BLOCKED
+12-16 21:24:05.906  4892  4892 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-16 21:24:05.910  4892  4892 I AndroidRuntime: Using default boot image
+12-16 21:24:05.910  4892  4892 I AndroidRuntime: Leaving lock profiling enabled
+12-16 21:24:06.070  4892  4892 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-16 21:24:07.222  4892  4892 D AndroidRuntime: Shutting down VM
+12-16 21:24:07.226  4892  4911 I AndroidRuntime: NOTE: attach of thread 'binder:4892_3' failed
+12-16 21:24:09.861  4946  4946 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-16 21:24:09.874  4946  4946 I AndroidRuntime: Using default boot image
+12-16 21:24:09.874  4946  4946 I AndroidRuntime: Leaving lock profiling enabled
+12-16 21:24:10.072  4946  4946 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-16 21:24:11.329  4946  4946 D AndroidRuntime: Shutting down VM
+12-16 21:24:12.302   518  1963 D CoreBackPreview: Window{fdc5c u0 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity}: Setting back callback null
+12-16 21:24:12.324   518  2223 W InputManager-JNI: Input channel object 'fdc5c hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity (client)' was disposed without first being removed with the input manager!
+12-16 21:24:12.489   518  2903 I ImeTracker: hu.koltsegvetes.app.debug:251e454b: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-16 21:24:12.489   518  2903 I ImeTracker: hu.koltsegvetes.app.debug:251e454b: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-16 21:24:12.500  1515  1515 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=hu.koltsegvetes.app.debug fieldId=0 fieldName=null extras=null}, false)
+12-16 21:24:14.473  4527  4659 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=e67bcd28-4fe3-4447-9fe0-5774d6dcd601, tags={ com.google.android.libraries.mdi.download.workmanager.workers.PeriodicWorker, MDD.MAINTENANCE.PERIODIC.GCM.TASK } ]
+12-16 21:24:14.743   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{353f9f com.google.android.youtube/10139} BLOCKED
+12-16 21:24:14.743   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{408b8ec com.google.android.apps.messaging/10129} BLOCKED
+12-16 21:24:14.743   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{296d4b5 com.google.android.as/10125} BLOCKED
+12-16 21:24:14.743   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{356d763 com.google.android.apps.maps/10152} BLOCKED
+12-16 21:24:14.743   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{805e74a com.google.android.contacts/10155} BLOCKED
+12-16 21:24:14.743   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{43836bb com.google.android.settings.intelligence/10118} BLOCKED
+12-16 21:24:14.912   518   591 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{e16457e com.google.android.settings.intelligence/10118} BLOCKED
+12-16 21:24:15.023  5301  5301 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-16 21:24:15.035  5301  5301 I AndroidRuntime: Using default boot image
+12-16 21:24:15.035  5301  5301 I AndroidRuntime: Leaving lock profiling enabled
+12-16 21:24:15.238  5301  5301 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-16 21:24:15.876  3065  3289 I WM-WorkerWrapper: Worker result RETRY for Work [ id=38b85c54-8cad-4f4d-8aa0-27bbfae11eae, tags={ com.google.apps.tiktok.contrib.work.TikTokListenableWorker, TikTokWorker#com.android.dialer.businessvoice.control.worker.ConstellationSyncWorker } ]
+12-16 21:24:16.508  5301  5301 D AndroidRuntime: Shutting down VM
+12-16 21:24:17.889   518   533 D CoreBackPreview: Window{2916ef6 u0 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@ea0209f, mPriority=0, mIsAnimationCallback=false}
+12-16 21:24:18.443   518  1896 I ImeTracker: hu.koltsegvetes.app.debug:be97825: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-16 21:24:18.443   518  1896 I ImeTracker: hu.koltsegvetes.app.debug:be97825: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-16 21:24:18.531  1515  1515 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=hu.koltsegvetes.app.debug fieldId=0 fieldName=null extras=null}, false)
+12-16 21:24:21.529  5636  5636 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-16 21:24:21.532  5636  5636 I AndroidRuntime: Using default boot image
+12-16 21:24:21.532  5636  5636 I AndroidRuntime: Leaving lock profiling enabled
+12-16 21:24:21.645  5636  5636 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-16 21:24:23.007  5636  5636 D AndroidRuntime: Shutting down VM
+12-16 21:24:24.022   518  1992 D CoreBackPreview: Window{2916ef6 u0 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity}: Setting back callback null
+12-16 21:24:24.044   518  1992 W InputManager-JNI: Input channel object '2916ef6 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity (client)' was disposed without first being removed with the input manager!
+12-16 21:24:24.158   518  1653 I ImeTracker: hu.koltsegvetes.app.debug:ef90643c: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-16 21:24:24.159   518  1653 I ImeTracker: hu.koltsegvetes.app.debug:ef90643c: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-16 21:24:24.161  1515  1515 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=hu.koltsegvetes.app.debug fieldId=0 fieldName=null extras=null}, false)
+12-16 21:24:27.108   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{ed360fa com.google.android.contacts/10155} BLOCKED
+12-16 21:24:28.310  5789  5789 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-16 21:24:28.328  5789  5789 I AndroidRuntime: Using default boot image
+12-16 21:24:28.328  5789  5789 I AndroidRuntime: Leaving lock profiling enabled
+12-16 21:24:28.521  5789  5789 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-16 21:24:29.688  5789  5789 D AndroidRuntime: Shutting down VM
+12-16 21:24:29.944  4527  5113 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=3845eb57-abc3-40bc-a689-5b1556cedb87, tags={ com.google.android.libraries.mdi.download.workmanager.workers.PeriodicWorker, MDD.CELLULAR.CHARGING.PERIODIC.TASK } ]
+12-16 21:24:31.196  4527  5113 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=9488c961-4b95-419e-b0d0-19bf696dc7ea, tags={ com.google.android.libraries.mdi.download.workmanager.workers.PeriodicWorker, MDD.WIFI.CHARGING.PERIODIC.TASK } ]
+12-16 21:24:32.295  5870  5870 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-16 21:24:32.303  5870  5870 I AndroidRuntime: Using default boot image
+12-16 21:24:32.303  5870  5870 I AndroidRuntime: Leaving lock profiling enabled
+12-16 21:24:32.410  5870  5870 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-16 21:24:33.725  5870  5870 D AndroidRuntime: Shutting down VM
+12-16 21:24:35.140   518  1992 D CoreBackPreview: Window{8d72822 u0 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@c22e13d, mPriority=0, mIsAnimationCallback=false}
+12-16 21:24:35.948   518  1648 I ImeTracker: hu.koltsegvetes.app.debug:cf7492a6: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-16 21:24:35.948   518  1648 I ImeTracker: hu.koltsegvetes.app.debug:cf7492a6: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-16 21:24:35.951  1515  1515 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=hu.koltsegvetes.app.debug fieldId=0 fieldName=null extras=null}, false)
+12-16 21:24:37.403   518   571 I AppsFilter: interaction: PackageSetting{b5bae07 hu.koltsegvetes.app.debug/10192} -> PackageSetting{c1536e6 com.google.android.contacts/10155} BLOCKED
+12-16 21:24:37.617  4527  4659 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=551a38db-4a85-405a-a16f-555e1d1d8766, tags={ com.google.android.apps.messaging.rcsprovisioning.RcsProvisioningListenableWorker, provisioning } ]
+12-16 21:24:39.091  6062  6062 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-16 21:24:39.095  6062  6062 I AndroidRuntime: Using default boot image
+12-16 21:24:39.095  6062  6062 I AndroidRuntime: Leaving lock profiling enabled
+12-16 21:24:39.237  6062  6062 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-16 21:24:40.442  6062  6062 D AndroidRuntime: Shutting down VM
+12-16 21:24:41.383   518  2095 D CoreBackPreview: Window{8d72822 u0 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity}: Setting back callback null
+12-16 21:24:41.402   518   905 W InputManager-JNI: Input channel object '8d72822 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity (client)' was disposed without first being removed with the input manager!
+12-16 21:24:41.433   518  2056 I ImeTracker: hu.koltsegvetes.app.debug:7183377f: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-16 21:24:41.433   518  2056 I ImeTracker: hu.koltsegvetes.app.debug:7183377f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-16 21:24:41.436  1515  1515 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=hu.koltsegvetes.app.debug fieldId=0 fieldName=null extras=null}, false)
+12-16 21:24:43.013   518  2048 D CoreBackPreview: Window{f9b4074 u0 hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@2b8395e, mPriority=0, mIsAnimationCallback=false}
+12-16 21:24:43.317   518  2048 I ImeTracker: hu.koltsegvetes.app.debug:3377c946: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-16 21:24:43.317   518  2048 I ImeTracker: hu.koltsegvetes.app.debug:3377c946: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-16 21:24:43.330  1515  1515 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=hu.koltsegvetes.app.debug fieldId=0 fieldName=null extras=null}, false)

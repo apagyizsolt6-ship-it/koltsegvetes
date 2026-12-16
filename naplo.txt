@@ -1,0 +1,9 @@
+Starting: Intent { cmp=hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: hu.koltsegvetes.app.debug/hu.koltsegvetes.app.MainActivity
+TotalTime: 5482
+WaitTime: 5491
+Complete
+fut: indul
+fut: vege
