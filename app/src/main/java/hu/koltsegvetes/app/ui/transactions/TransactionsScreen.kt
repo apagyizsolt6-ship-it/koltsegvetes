@@ -1,5 +1,6 @@
 package hu.koltsegvetes.app.ui.transactions
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -36,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +51,12 @@ import hu.koltsegvetes.app.ui.components.PeriodBar
 import hu.koltsegvetes.app.ui.components.QuickAddSheet
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.components.TransactionDialog
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.LocalSlotColors
+import hu.koltsegvetes.app.ui.theme.SlotSurface
+import hu.koltsegvetes.app.ui.theme.readableOn
+import hu.koltsegvetes.app.ui.theme.slotColor
+import hu.koltsegvetes.app.util.Period
 import hu.koltsegvetes.app.util.PeriodType
 import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.formatCurrency
@@ -55,6 +64,9 @@ import hu.koltsegvetes.app.util.formatDate
 import hu.koltsegvetes.app.util.formatSigned
 import hu.koltsegvetes.app.util.matchesSearch
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,7 +112,12 @@ fun TransactionsScreen(
         },
         bottomBar = bottomBar,
         floatingActionButton = {
-            FloatingActionButton(onClick = { showQuickAdd = true }) {
+            val buttonColor = slotColor(ColorSlot.ADD_BUTTON)
+            FloatingActionButton(
+                onClick = { showQuickAdd = true },
+                containerColor = buttonColor,
+                contentColor = readableOn(buttonColor)
+            ) {
                 Icon(Icons.Default.Add, contentDescription = "Új tétel")
             }
         }
@@ -163,19 +180,10 @@ fun TransactionsScreen(
             }
             days.forEach { (day, dayItems) ->
                 item(key = "day_$day") {
-                    Row(modifier = Modifier.padding(top = 8.dp)) {
-                        Text(
-                            text = day,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = formatSigned(balanceOf(dayItems.map { it.transaction })),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    DayHeader(
+                        date = dayItems.first().transaction.date,
+                        balance = balanceOf(dayItems.map { it.transaction })
+                    )
                 }
                 items(items = dayItems, key = { it.transaction.id }) { item ->
                     TransactionItemCard(
@@ -244,63 +252,114 @@ private fun TransactionItemCard(
     onDelete: () -> Unit
 ) {
     val isExpense = item.transaction.type == TransactionType.EXPENSE
-    val amountColor = if (isExpense) Color(0xFFD32F2F) else Color(0xFF388E3C)
+    val amountColor = when {
+        // Egyedi háttéren a piros vagy a zöld olvashatatlan lehetne; az előjel ott is látszik
+        ColorSlot.ITEM_CARD in LocalSlotColors.current -> readableOn(slotColor(ColorSlot.ITEM_CARD))
+        isExpense -> Color(0xFFD32F2F)
+        else -> Color(0xFF388E3C)
+    }
     val prefix = if (isExpense) "-" else "+"
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Szerkesztés", onClick = onEdit),
-        shape = RoundedCornerShape(12.dp)
-    ) {
+    SlotSurface(ColorSlot.ITEM_CARD) { background ->
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = "Szerkesztés", onClick = onEdit),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = background)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CategoryBadge(category = item.category)
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.transaction.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    // Megnevezés nélküli tételnél a cím már a kategória neve
+                    if (item.transaction.title != item.category.name) {
+                        Text(
+                            text = item.category.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!item.transaction.note.isNullOrBlank()) {
+                        Text(
+                            text = item.transaction.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Text(
+                    text = "$prefix${formatCurrency(item.transaction.amount)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = amountColor
+                )
+
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "${item.transaction.title} törlése",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Kiemelt napi fejléc: dátum, a hét napja és a nap egyenlege. */
+@Composable
+private fun DayHeader(date: Long, balance: Double) {
+    SlotSurface(ColorSlot.DAY_HEADER) { background ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(background)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CategoryBadge(category = item.category)
-
-            Spacer(modifier = Modifier.width(12.dp))
-
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.transaction.title,
+                    text = formatDate(date),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                 )
-                // Megnevezés nélküli tételnél a cím már a kategória neve
-                if (item.transaction.title != item.category.name) {
-                    Text(
-                        text = item.category.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (!item.transaction.note.isNullOrBlank()) {
-                    Text(
-                        text = item.transaction.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = dayName(date),
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-
             Text(
-                text = "$prefix${formatCurrency(item.transaction.amount)}",
+                text = formatSigned(balance),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = amountColor
+                fontWeight = FontWeight.Bold
             )
-
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "${item.transaction.title} törlése",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         }
+    }
+}
+
+private fun dayName(date: Long): String {
+    val today = Period.of(PeriodType.DAY, System.currentTimeMillis())
+    return when (date) {
+        in today -> "Ma"
+        in today.shifted(-1) -> "Tegnap"
+        in today.shifted(1) -> "Holnap"
+        else -> SimpleDateFormat("EEEE", Locale("hu", "HU")).format(Date(date))
     }
 }
 
@@ -315,19 +374,25 @@ private fun balanceLabel(type: PeriodType): String = when (type) {
 
 @Composable
 private fun BalanceCard(label: String, amount: Double, modifier: Modifier) {
-    Card(modifier = modifier, shape = RoundedCornerShape(12.dp)) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = formatCurrency(amount),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (amount < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-            )
+    SlotSurface(ColorSlot.INFO_CARD) { background ->
+        Card(
+            modifier = modifier,
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = background)
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = formatCurrency(amount),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (amount < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }
