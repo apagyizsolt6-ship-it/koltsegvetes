@@ -21,7 +21,8 @@ data class ImportedCategoryRow(
     val name: String,
     val type: TransactionType,
     val colorHex: Long,
-    val monthlyLimit: Double?
+    val monthlyLimit: Double?,
+    val iconKey: String?
 )
 
 data class ImportedRecurringRow(
@@ -45,7 +46,8 @@ data class ParsedBackup(
 /**
  * A mentés CSV formátuma. A tételek sorai megegyeznek az 1.0-s formátummal, így a régi
  * mentések is betölthetők. A `type` oszlop különbözteti meg a többi sort:
- * - `CATEGORY`: title = INCOME/EXPENSE, amount = havi keret, extra = szín
+ * - `CATEGORY`: title = INCOME/EXPENSE, amount = havi keret,
+ *   extra = szín és ikon, pontosvesszővel elválasztva (az ikon elhagyható)
  * - `RECURRING_INCOME`, `RECURRING_EXPENSE`: date = a hónap napja,
  *   extra = aktív (1/0) és az utolsó rögzített hónap, pontosvesszővel elválasztva
  */
@@ -70,7 +72,8 @@ object BudgetCsv {
                 category.type.name,
                 category.monthlyLimit?.let(::formatNumber).orEmpty(),
                 "",
-                category.colorHex.toString(16).uppercase(Locale.ROOT)
+                category.colorHex.toString(16).uppercase(Locale.ROOT) +
+                    category.iconKey?.let { ";$it" }.orEmpty()
             )
         }
         recurring.forEach { item ->
@@ -139,11 +142,13 @@ object BudgetCsv {
     }
 
     private fun parseCategory(columns: List<String>): ImportedCategoryRow? {
+        val extra = columns.getOrNull(7).orEmpty().split(';')
         return ImportedCategoryRow(
             name = columns[3].ifEmpty { return null },
             type = parseType(columns[4].uppercase(Locale.ROOT)) ?: return null,
-            colorHex = columns.getOrNull(7)?.toLongOrNull(16) ?: return null,
-            monthlyLimit = parseNumber(columns[5])
+            colorHex = extra[0].toLongOrNull(16) ?: return null,
+            monthlyLimit = parseNumber(columns[5]),
+            iconKey = extra.getOrNull(1)?.ifEmpty { null }
         )
     }
 
