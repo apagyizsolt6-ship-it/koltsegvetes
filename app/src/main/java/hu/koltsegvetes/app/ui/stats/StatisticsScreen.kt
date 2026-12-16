@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -43,6 +44,8 @@ import hu.koltsegvetes.app.ui.components.PeriodBar
 import hu.koltsegvetes.app.ui.components.ProgressLine
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.components.TransactionTypeSelector
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.util.CategoryShare
 import hu.koltsegvetes.app.util.MonthTotal
 import hu.koltsegvetes.app.util.Period
@@ -133,18 +136,24 @@ fun StatisticsScreen(
 
 @Composable
 private fun NumberCard(label: String, amount: Double, modifier: Modifier) {
-    Card(modifier = modifier, shape = RoundedCornerShape(12.dp)) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = formatCurrency(amount),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+    SlotSurface(ColorSlot.INFO_CARD) { background ->
+        Card(
+            modifier = modifier,
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = background)
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = formatCurrency(amount),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -158,43 +167,49 @@ private fun TrendCard(
     onSelect: (Period) -> Unit
 ) {
     val highest = months.maxOfOrNull { it.amount } ?: 0.0
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                months.forEach { item ->
-                    val isSelected = item.month == selected
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClickLabel = item.month.label()) { onSelect(item.month) }
-                            .padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = formatCompact(item.amount),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val fraction = if (highest > 0) (item.amount / highest).toFloat() else 0f
-                        Box(
+    SlotSurface(ColorSlot.INFO_CARD) { background ->
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = background)
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    months.forEach { item ->
+                        val isSelected = item.month == selected
+                        Column(
                             modifier = Modifier
-                                .width(24.dp)
-                                .height(2.dp + 98.dp * fraction)
-                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = if (isSelected) 1f else 0.45f)
-                                )
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = shortMonths[monthNumber(item.month)],
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                        )
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClickLabel = item.month.label()) { onSelect(item.month) }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = formatCompact(item.amount),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            val fraction = if (highest > 0) (item.amount / highest).toFloat() else 0f
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(2.dp + 98.dp * fraction)
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.primary.copy(alpha = if (isSelected) 1f else 0.45f)
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = shortMonths[monthNumber(item.month)],
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
                     }
                 }
             }
