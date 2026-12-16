@@ -5,6 +5,7 @@ import hu.koltsegvetes.app.data.local.CategoryDao
 import hu.koltsegvetes.app.data.local.CategoryEntity
 import hu.koltsegvetes.app.data.local.TransactionDao
 import hu.koltsegvetes.app.data.local.TransactionEntity
+import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -27,8 +28,30 @@ class BudgetRepository(
         transactionDao.delete(transaction)
     }
 
-    suspend fun addCategory(category: CategoryEntity) {
-        categoryDao.insert(category)
+    suspend fun createCustomCategory(
+        name: String,
+        colorHex: Long,
+        type: TransactionType,
+        monthlyLimit: Double?
+    ): Boolean {
+        val trimmedName = name.trim()
+        if (trimmedName.isEmpty()) return false
+
+        val existing = categoryDao.getAllCategories().first()
+        val alreadyExists = existing.any {
+            it.name.equals(trimmedName, ignoreCase = true) && it.type == type
+        }
+        if (alreadyExists) return false
+
+        categoryDao.insert(
+            CategoryEntity(
+                name = trimmedName,
+                colorHex = colorHex,
+                type = type,
+                monthlyLimit = if (type == TransactionType.EXPENSE) monthlyLimit else null
+            )
+        )
+        return true
     }
 
     suspend fun updateCategoryLimit(categoryId: Long, monthlyLimit: Double?) {
