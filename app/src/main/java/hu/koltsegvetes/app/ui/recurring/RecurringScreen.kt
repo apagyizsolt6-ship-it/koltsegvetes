@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -42,6 +43,8 @@ import hu.koltsegvetes.app.data.local.RecurringWithCategory
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.ui.components.CategoryBadge
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.util.RecurringSchedule
 import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatDate
@@ -155,41 +158,44 @@ private fun RecurringRow(
     val rule = item.recurring
     val sign = if (rule.type == TransactionType.EXPENSE) "-" else "+"
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Szerkesztés", onClick = onEdit)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+    SlotSurface(ColorSlot.ITEM_CARD) { background ->
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = "Szerkesztés", onClick = onEdit),
+            colors = CardDefaults.cardColors(containerColor = background)
         ) {
-            CategoryBadge(category = item.category)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = rule.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "$sign${formatCurrency(rule.amount)} • ${item.category.name}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    text = if (rule.isActive) {
-                        val next = RecurringSchedule.nextDate(rule.lastGeneratedMonth, rule.dayOfMonth)
-                        "Következő: ${formatDate(next)}"
-                    } else {
-                        "Szünetel"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(checked = rule.isActive, onCheckedChange = onToggle)
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "${rule.title} törlése")
+            Row(
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CategoryBadge(category = item.category)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = rule.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "$sign${formatCurrency(rule.amount)} • ${item.category.name}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = if (rule.isActive) {
+                            val next = RecurringSchedule.nextDate(rule.lastGeneratedMonth, rule.dayOfMonth)
+                            "Következő: ${formatDate(next)}"
+                        } else {
+                            "Szünetel"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = rule.isActive, onCheckedChange = onToggle)
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = "${rule.title} törlése")
+                }
             }
         }
     }
