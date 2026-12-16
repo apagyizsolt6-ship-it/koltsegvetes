@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -39,6 +40,8 @@ import hu.koltsegvetes.app.ui.components.CategoryBadge
 import hu.koltsegvetes.app.ui.components.PeriodBar
 import hu.koltsegvetes.app.ui.components.ProgressLine
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.util.AmountParser
 import hu.koltsegvetes.app.util.CategoryShare
 import hu.koltsegvetes.app.util.formatCurrency
@@ -106,30 +109,36 @@ fun BudgetScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Unit) 
 
 @Composable
 private fun TotalBudgetCard(spent: Double, limit: Double) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            val left = limit - spent
-            Text(
-                text = if (left >= 0) "Még elkölthető" else "Túllépés",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = formatCurrency(kotlin.math.abs(left)),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (left >= 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            ProgressLine(
-                fraction = (spent / limit).toFloat(),
-                color = if (left >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "${formatCurrency(spent)} / ${formatCurrency(limit)}",
-                style = MaterialTheme.typography.bodySmall
-            )
+    SlotSurface(ColorSlot.INFO_CARD) { background ->
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = background)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                val left = limit - spent
+                Text(
+                    text = if (left >= 0) "Még elkölthető" else "Túllépés",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = formatCurrency(kotlin.math.abs(left)),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (left >= 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ProgressLine(
+                    fraction = (spent / limit).toFloat(),
+                    color = if (left >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${formatCurrency(spent)} / ${formatCurrency(limit)}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 }
