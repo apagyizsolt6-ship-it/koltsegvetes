@@ -1,5 +1,5 @@
-- Kördiagram a havi kiadásokról és bevételekről, kategóriánkénti százalékkal
-- 66 választható ikon és több szín a kategóriákhoz
-- Koppints egy kategóriára, és már írhatod is be az összeget
-- Alsó menüsor: Áttekintés, Tételek, Ismétlődő, Kategóriák
-- A nem használt kategóriák egyszerre törölhetők
+- Időszakválasztó: hónap, hét, nap, év, egyedi időszak vagy minden
+- Új kezdőlap kategóriacsempékkel: koppints egyre, és írd be az összeget
+- Tételek: nyitó és záró egyenleg, napi összegek, keresés
+- Keretek lap: mennyi maradt még ebben a hónapban
+- Statisztika lap: hat hónap összehasonlítása, napi átlag, megoszlás
