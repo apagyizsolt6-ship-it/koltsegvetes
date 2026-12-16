@@ -13,7 +13,7 @@ import org.junit.Test
 
 class BudgetCsvTest {
 
-    private val food = CategoryEntity(1, "Élelmiszer, ital", 0xFF4CAF50, TransactionType.EXPENSE, 120000.0)
+    private val food = CategoryEntity(1, "Élelmiszer, ital", 0xFF4CAF50, TransactionType.EXPENSE, 120000.0, "cart")
     private val salary = CategoryEntity(2, "Fizetés", 0xFF009688, TransactionType.INCOME)
 
     @Test
@@ -55,6 +55,7 @@ class BudgetCsvTest {
         }
         assertEquals(listOf(120000.0, null), parsed.categories.map { it.monthlyLimit })
         assertEquals(listOf(food.colorHex, salary.colorHex), parsed.categories.map { it.colorHex })
+        assertEquals(listOf("cart", null), parsed.categories.map { it.iconKey })
         with(parsed.recurring.single()) {
             assertEquals(10, dayOfMonth)
             assertEquals(false, isActive)
