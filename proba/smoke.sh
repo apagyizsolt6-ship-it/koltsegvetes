@@ -24,7 +24,7 @@ adb shell am force-stop $P
 adb install -r /tmp/uj.apk; start; alive "frissites utan"
 shot 02-kezdolap
 tap "Új tétel"; shot 03-gyakori
-tap "Élelmiszer" 1; shot 04-felveve; alive "gyakori"
+tap "Élelmiszer" 0; shot 04-felveve 1; alive "gyakori"
 tap "Tételek"; shot 05-tetelek
 tap "Keretek"; shot 06-keretek
 tap "Statisztika"; shot 07-statisztika
@@ -44,8 +44,15 @@ adb shell input swipe $(cat /tmp/xy); shot 11-athuzva; alive "sorrend"
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; shot 12-kezdolap-uj-sorrend
 tap "További műveletek"; tap "Színek és témák"; shot 13-temak; adb shell input keyevent BACK; sleep 1
 tap "További műveletek"; tap "Zár és automatikus mentés"; shot 14-beallitasok-zar-nelkul
+adb shell mkdir -p /sdcard/Documents/Mentes
+tap "Mappa kiválasztása"; shot 15-valaszto 3
+tap "Show roots"; shot 16-gyokerek
+tap "sdk_gphone64_x86_64"; tap "Documents"; tap "Mentes"; shot 17-mappa
+tap "USE THIS FOLDER"; tap "Use this folder"; tap "ALLOW"; tap "Allow"; shot 18-mentes-kesz 4; alive "mentes"
+adb shell ls -l /sdcard/Documents/Mentes >> $O/naplo.txt; adb shell cat /sdcard/Documents/Mentes/*.csv > $O/mentes.csv
+tap "Mentés most"; sleep 2; adb shell ls -l /sdcard/Documents/Mentes >> $O/naplo.txt
 adb shell locksettings set-pin 1234 >> $O/naplo.txt 2>&1; adb shell input keyevent BACK; sleep 1
-tap "További műveletek"; tap "Zár és automatikus mentés"; shot 15-beallitasok
+tap "További műveletek"; tap "Zár és automatikus mentés"
 ui > /tmp/u.xml; python3 - > /tmp/xy <<'P'
 import re
 import xml.etree.ElementTree as E
@@ -53,10 +60,10 @@ for x in E.parse('/tmp/u.xml').iter('node'):
     if x.get('checkable')=='true':
         a=list(map(int,re.findall(r'\d+',x.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 P
-adb shell input tap $(cat /tmp/xy); shot 16-zar-bekapcsolas 3
-adb shell input text 1234; adb shell input keyevent ENTER; shot 17-zar-bekapcsolva 3; alive "zar"
-adb shell am force-stop $P; start; shot 18-zarolt-indulas 2
-adb shell input keyevent BACK; shot 19-zarkepernyo 2
-tap "Feloldás"; sleep 2; adb shell input text 1234; adb shell input keyevent ENTER; shot 20-feloldva 4; alive "feloldas"
+adb shell input tap $(cat /tmp/xy); sleep 3
+adb shell input text 1234; adb shell input keyevent ENTER; shot 19-zar-bekapcsolva 3; alive "zar"
+adb shell am force-stop $P; start
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; shot 20-zarkepernyo 2
+tap "Feloldás"; sleep 2; adb shell input text 1234; adb shell input keyevent ENTER; shot 21-feloldva 4; alive "feloldas"
 adb logcat -d -b crash > $O/osszeomlas.txt; adb logcat -d | grep -E "AndroidRuntime|WM-Worker|koltsegvetes" | tail -80 > $O/log.txt
 cat $O/naplo.txt; echo "--- crash"; head -40 $O/osszeomlas.txt; true
