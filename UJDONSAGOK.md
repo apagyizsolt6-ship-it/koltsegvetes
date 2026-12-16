@@ -1,0 +1,3 @@
+- Az app jelzi, ha új verzió érhető el, és innen telepíthető is
+- Ismétlődő havi tételek
+- Kategóriák átnevezése és törlése

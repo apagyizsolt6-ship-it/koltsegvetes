@@ -8,6 +8,7 @@ Android-alkalmazás (Kotlin, Jetpack Compose, Room) a havi bevételek és kiadá
 - Havi kategóriakeretek
 - Kategóriák átnevezése és törlése, a tételek áthelyezésével
 - Ismétlődő havi tételek. Az app megnyitásakor rögzíti az esedékeseket, a kimaradt hónapokat is pótolja
+- Frissítés az appból, a GitHub-kiadások alapján
 - CSV mentés és visszatöltés (tételek, kategóriák, keretek, ismétlődő szabályok). A már meglévő
   tételeket kihagyja; a kategóriák színét és keretét a mentés felülírja
 
@@ -20,10 +21,17 @@ JDK 17 és Android SDK 35 kell hozzá.
 ./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## CI
+## Új verzió kiadása
 
-A `.github/workflows/android.yml` minden `main` ágra történő pushnál és pull requestnél lefuttatja
-a teszteket és elkészíti a debug APK-t. Letöltés: Actions → futás → Artifacts → `koltsegvetes-debug-apk`.
+1. Töltsd fel a módosításokat, és írd át az `UJDONSAGOK.md` fájlt. Ez a szöveg jelenik meg az appban.
+2. Utoljára növeld az `appVersion` értékét a `gradle.properties` fájlban (pl. `1.2.0` → `1.2.1`).
 
-Az `app/debug.keystore` szándékosan része a repónak: így minden CI-ben készült APK azonos
-aláírást kap, és frissítésként telepíthető. Nyilvános kiadáshoz saját, titokban tartott kulcs kell.
+A CI lefuttatja a teszteket, aláírja az APK-t, és GitHub-kiadást készít belőle. Az app a következő
+indításkor felajánlja a frissítést, vagy kézzel is kereshető: ⋮ → Frissítés keresése.
+Ha az `appVersion` nem változik, csak a tesztek futnak.
+
+### Aláírókulcs
+
+A kulcs nincs a repóban. Két GitHub Secret kell hozzá: `SIGNING_KEYSTORE_BASE64` és
+`SIGNING_PASSWORD`. Őrizd meg a kulcsot máshol is: nélküle nem adható ki telepíthető frissítés.
+A repónak nyilvánosnak kell lennie, különben az app nem éri el a kiadásokat.
