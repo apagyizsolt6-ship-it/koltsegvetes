@@ -15,13 +15,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -39,28 +43,63 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
 import hu.koltsegvetes.app.ui.components.CategoryBadge
-import hu.koltsegvetes.app.ui.components.MonthSelectorCard
+import hu.koltsegvetes.app.ui.components.CategoryDialog
+import hu.koltsegvetes.app.ui.components.PeriodBar
+import hu.koltsegvetes.app.ui.components.QuickAddSheet
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.components.TransactionDialog
-import hu.koltsegvetes.app.util.DateUtils
+import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatDate
+import hu.koltsegvetes.app.util.formatSigned
+import hu.koltsegvetes.app.util.matchesSearch
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionsScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Unit) {
+fun TransactionsScreen(
+    viewModel: BudgetViewModel,
+    searchQuery: String?,
+    onSearchChange: (String?) -> Unit,
+    onOpenRecurring: () -> Unit,
+    bottomBar: @Composable () -> Unit
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var showQuickAdd by rememberSaveable { mutableStateOf(false) }
+    var newInCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var newCategoryType by rememberSaveable { mutableStateOf<TransactionType?>(null) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val days = uiState.transactions.groupBy { formatDate(it.transaction.date) }
+    val found = uiState.transactions.filter {
+        matchesSearch(
+            searchQuery.orEmpty(),
+            it.transaction.title,
+            it.category.name,
+            it.transaction.note
+        )
+    }
+    val days = found.groupBy { formatDate(it.transaction.date) }
 
     Scaffold(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
-        topBar = { TopAppBar(title = { Text("Tételek", fontWeight = FontWeight.Bold) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Tételek", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = onOpenRecurring) {
+                        Icon(Icons.Default.Repeat, contentDescription = "Ismétlődő tételek")
+                    }
+                    IconButton(onClick = { onSearchChange(if (searchQuery == null) "" else null) }) {
+                        Icon(
+                            imageVector = if (searchQuery == null) Icons.Default.Search else Icons.Default.Close,
+                            contentDescription = if (searchQuery == null) "Keresés" else "Keresés bezárása"
+                        )
+                    }
+                }
+            )
+        },
         bottomBar = bottomBar,
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
+            FloatingActionButton(onClick = { showQuickAdd = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Új tétel")
             }
         }
@@ -72,18 +111,41 @@ fun TransactionsScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> 
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item(key = "month") {
-                MonthSelectorCard(
-                    monthLabel = uiState.monthLabel,
-                    onPreviousMonth = viewModel::previousMonth,
-                    onNextMonth = viewModel::nextMonth,
-                    onCurrentMonthClick = viewModel::jumpToCurrentMonth
-                )
+            item(key = "period") {
+                PeriodBar(period = uiState.period, onPeriodChange = viewModel::selectPeriod)
+            }
+            if (searchQuery != null) {
+                item(key = "search") {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        label = { Text("Keresés név, kategória vagy megjegyzés szerint") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item(key = "result") {
+                    Text(
+                        text = "${found.size} találat • ${formatSigned(balanceOf(found.map { it.transaction }))}",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+            } else {
+                item(key = "balance") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        BalanceCard("Nyitó egyenleg", uiState.openingBalance, Modifier.weight(1f))
+                        BalanceCard("Záró egyenleg", uiState.closingBalance, Modifier.weight(1f))
+                    }
+                }
             }
             if (days.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = "Ebben a hónapban még nincsenek rögzített tételek.",
+                        text = if (searchQuery.isNullOrBlank()) {
+                            "Ebben az időszakban még nincsenek rögzített tételek."
+                        } else {
+                            "Nincs találat ebben az időszakban. Próbáld hosszabb időszakkal."
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp)
                     )
@@ -91,12 +153,19 @@ fun TransactionsScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> 
             }
             days.forEach { (day, dayItems) ->
                 item(key = "day_$day") {
-                    Text(
-                        text = day,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
+                    Row(modifier = Modifier.padding(top = 8.dp)) {
+                        Text(
+                            text = day,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = formatSigned(balanceOf(dayItems.map { it.transaction })),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 items(items = dayItems, key = { it.transaction.id }) { item ->
                     TransactionItemCard(
@@ -109,13 +178,41 @@ fun TransactionsScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> 
         }
     }
 
-    if (showAddDialog) {
+    if (showQuickAdd) {
+        QuickAddSheet(
+            categories = uiState.categories,
+            expenseShares = uiState.expenseShares,
+            incomeShares = uiState.incomeShares,
+            onCategoryClick = {
+                showQuickAdd = false
+                newInCategoryId = it.id
+            },
+            onAddCategory = {
+                showQuickAdd = false
+                newCategoryType = it
+            },
+            onDismiss = { showQuickAdd = false }
+        )
+    }
+
+    uiState.categories.firstOrNull { it.id == newInCategoryId }?.let { category ->
         TransactionDialog(
             initial = null,
-            defaultDate = DateUtils.defaultDateFor(uiState.selectedYear, uiState.selectedMonth),
+            defaultDate = uiState.period.defaultDate(),
             categories = uiState.categories,
-            onDismiss = { showAddDialog = false },
+            defaultCategory = category,
+            onDismiss = { newInCategoryId = null },
             onSave = viewModel::saveTransaction
+        )
+    }
+
+    newCategoryType?.let { type ->
+        CategoryDialog(
+            initial = null,
+            defaultType = type,
+            usedColors = uiState.categories.map { it.colorHex },
+            onDismiss = { newCategoryType = null },
+            onConfirm = viewModel::saveCategory
         )
     }
 
@@ -190,6 +287,25 @@ private fun TransactionItemCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BalanceCard(label: String, amount: Double, modifier: Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(12.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = formatCurrency(amount),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (amount < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
