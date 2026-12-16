@@ -11,6 +11,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.SlotSurface
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("Kategóriák", Icons.Default.PieChart),
@@ -21,14 +23,16 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 @Composable
 fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
-    NavigationBar {
-        Tab.entries.forEach { tab ->
-            NavigationBarItem(
-                selected = tab == current,
-                onClick = { onSelect(tab) },
-                icon = { Icon(tab.icon, contentDescription = null) },
-                label = { Text(tab.label, maxLines = 1) }
-            )
+    SlotSurface(ColorSlot.BOTTOM_BAR) { background ->
+        NavigationBar(containerColor = background) {
+            Tab.entries.forEach { tab ->
+                NavigationBarItem(
+                    selected = tab == current,
+                    onClick = { onSelect(tab) },
+                    icon = { Icon(tab.icon, contentDescription = null) },
+                    label = { Text(tab.label, maxLines = 1) }
+                )
+            }
         }
     }
 }

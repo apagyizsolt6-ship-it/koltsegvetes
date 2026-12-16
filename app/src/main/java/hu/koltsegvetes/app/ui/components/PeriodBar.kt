@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.util.DateUtils
 import hu.koltsegvetes.app.util.Period
 import hu.koltsegvetes.app.util.PeriodType
@@ -62,41 +64,41 @@ fun PeriodBar(period: Period, onPeriodChange: (Period) -> Unit) {
     var picker by rememberSaveable { mutableStateOf<PeriodPicker?>(null) }
     val canStep = period.type != PeriodType.ALL
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+    SlotSurface(ColorSlot.PERIOD_BAR) { background ->
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = background)
         ) {
-            IconButton(onClick = { onPeriodChange(period.shifted(-1)) }, enabled = canStep) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Előző időszak")
-            }
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = "Időszak választása") { picker = PeriodPicker.MENU }
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = period.label(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-            }
-            IconButton(onClick = { onPeriodChange(period.shifted(1)) }, enabled = canStep) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Következő időszak")
+                IconButton(onClick = { onPeriodChange(period.shifted(-1)) }, enabled = canStep) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Előző időszak")
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = "Időszak választása") { picker = PeriodPicker.MENU }
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = period.label(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+                IconButton(onClick = { onPeriodChange(period.shifted(1)) }, enabled = canStep) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Következő időszak")
+                }
             }
         }
     }
