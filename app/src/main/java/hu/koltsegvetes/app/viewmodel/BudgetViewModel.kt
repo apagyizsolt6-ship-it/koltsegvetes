@@ -14,7 +14,9 @@ import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
 import hu.koltsegvetes.app.data.repository.BudgetRepository
 import hu.koltsegvetes.app.data.repository.CategoryDeleteResult
+import hu.koltsegvetes.app.util.CategoryShare
 import hu.koltsegvetes.app.util.DateUtils
+import hu.koltsegvetes.app.util.categoryShares
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,26 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.Collator
 import java.util.Calendar
-
-data class CategoryBudgetProgress(
-    val category: CategoryEntity,
-    val spentThisMonth: Double,
-    val monthlyLimit: Double?
-) {
-    val progressFraction: Float
-        get() {
-            val limit = monthlyLimit ?: return 0f
-            if (limit <= 0.0) return 0f
-            return (spentThisMonth / limit).toFloat().coerceAtLeast(0f)
-        }
-
-    val isOverLimit: Boolean
-        get() {
-            val limit = monthlyLimit ?: return false
-            return spentThisMonth > limit
-        }
-}
+import java.util.Locale
 
 data class YearMonthKey(
     val year: Int,
@@ -62,7 +47,8 @@ data class BudgetUiState(
     val totalBalance: Double = 0.0,
     val monthlyIncome: Double = 0.0,
     val monthlyExpense: Double = 0.0,
-    val categoryBudgets: List<CategoryBudgetProgress> = emptyList(),
+    val expenseShares: List<CategoryShare> = emptyList(),
+    val incomeShares: List<CategoryShare> = emptyList(),
     val transactions: List<TransactionWithCategory> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
     val recurring: List<RecurringWithCategory> = emptyList(),
@@ -74,6 +60,9 @@ data class BudgetUiState(
 class BudgetViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = BudgetRepository(BudgetDatabase.getDatabase(application))
     private val csvBackupManager = CsvBackupManager(application)
+
+    /** Magyar ábécérend: az SQLite az ékezetes betűket a lista végére tenné. */
+    private val collator = Collator.getInstance(Locale("hu", "HU"))
 
     private val initialCalendar = Calendar.getInstance()
     private val selectedYearMonth = MutableStateFlow(
@@ -111,21 +100,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             .filter { it.transaction.type == TransactionType.EXPENSE }
             .sumOf { it.transaction.amount }
 
-        val expenseByCategoryId = monthlyTransactions
-            .filter { it.transaction.type == TransactionType.EXPENSE }
-            .groupBy { it.transaction.categoryId }
-            .mapValues { (_, items) -> items.sumOf { it.transaction.amount } }
-
-        val categoryBudgets = categories
-            .filter { it.type == TransactionType.EXPENSE }
-            .map { category ->
-                CategoryBudgetProgress(
-                    category = category,
-                    spentThisMonth = expenseByCategoryId[category.id] ?: 0.0,
-                    monthlyLimit = category.monthlyLimit
-                )
-            }
-            .sortedByDescending { it.spentThisMonth }
+        val sortedCategories = categories.sortedWith(compareBy(collator) { it.name })
+        val monthlyEntities = monthlyTransactions.map { it.transaction }
 
         val categoryUsage = (
             transactions.map { it.transaction.categoryId } +
@@ -139,9 +115,10 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             totalBalance = allIncome - allExpense,
             monthlyIncome = monthlyIncome,
             monthlyExpense = monthlyExpense,
-            categoryBudgets = categoryBudgets,
+            expenseShares = categoryShares(sortedCategories, monthlyEntities, TransactionType.EXPENSE),
+            incomeShares = categoryShares(sortedCategories, monthlyEntities, TransactionType.INCOME),
             transactions = monthlyTransactions,
-            categories = categories,
+            categories = sortedCategories,
             recurring = recurring,
             categoryUsage = categoryUsage,
             statusMessage = statusMessage
@@ -180,26 +157,19 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addCustomCategory(
-        name: String,
-        colorHex: Long,
-        type: TransactionType,
-        monthlyLimit: Double?
-    ) = launchSafely("A kategória mentése nem sikerült") {
-        val created = repository.createCategory(name, colorHex, type, monthlyLimit)
-        showMessage(
-            if (created) "Új kategória létrehozva: ${name.trim()}" else DUPLICATE_CATEGORY_MESSAGE
-        )
-    }
+    fun saveCategory(category: CategoryEntity) =
+        launchSafely("A kategória mentése nem sikerült") {
+            showMessage(
+                when {
+                    !repository.saveCategory(category) -> "Már létezik ilyen nevű és típusú kategória."
+                    category.id == 0L -> "Új kategória létrehozva: ${category.name}"
+                    else -> "Kategória módosítva: ${category.name}"
+                }
+            )
+        }
 
-    fun updateCategory(
-        category: CategoryEntity,
-        name: String,
-        colorHex: Long,
-        monthlyLimit: Double?
-    ) = launchSafely("A kategória mentése nem sikerült") {
-        val updated = repository.updateCategory(category, name, colorHex, monthlyLimit)
-        showMessage(if (updated) "Kategória módosítva: ${name.trim()}" else DUPLICATE_CATEGORY_MESSAGE)
+    fun deleteUnusedCategories() = launchSafely("A törlés nem sikerült") {
+        showMessage("${repository.deleteUnusedCategories()} kategória törölve.")
     }
 
     fun deleteCategory(category: CategoryEntity, moveToId: Long?) =
@@ -224,6 +194,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         val summary = repository.importBackup(backup)
         val generated = repository.processDueRecurring()
         val details = buildList {
+            if (backup.categories.isNotEmpty()) add("${backup.categories.size} kategória frissítve")
             add("${summary.inserted} tétel betöltve")
             if (summary.recurringInserted > 0) add("${summary.recurringInserted} ismétlődő szabály betöltve")
             if (generated > 0) add("$generated esedékes tétel rögzítve")
@@ -303,11 +274,6 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             repository.addTransaction(transaction)
         }
 
-    fun updateCategoryLimit(categoryId: Long, monthlyLimit: Double?) =
-        launchSafely("A keret mentése nem sikerült") {
-            repository.updateCategoryLimit(categoryId, monthlyLimit)
-        }
-
     private fun monthRangeMillis(year: Int, month: Int): Pair<Long, Long> {
         val startCal = Calendar.getInstance().apply {
             set(Calendar.YEAR, year)
@@ -331,9 +297,5 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         )
         val safeName = monthNamesHu.getOrElse(month) { "${month + 1}." }
         return "$year. $safeName"
-    }
-
-    private companion object {
-        const val DUPLICATE_CATEGORY_MESSAGE = "Már létezik ilyen nevű és típusú kategória."
     }
 }
