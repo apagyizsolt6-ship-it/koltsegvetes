@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
@@ -42,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
+import hu.koltsegvetes.app.ui.components.AddCategoryDialog
 import hu.koltsegvetes.app.ui.components.AddTransactionDialog
 import hu.koltsegvetes.app.ui.components.EditCategoryLimitDialog
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
@@ -72,6 +75,7 @@ import java.util.Locale
 fun HomeScreen(viewModel: BudgetViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showAddCategoryDialog by remember { mutableStateOf(false) }
     var editingBudgetItem by remember { mutableStateOf<CategoryBudgetProgress?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -105,6 +109,12 @@ fun HomeScreen(viewModel: BudgetViewModel) {
             TopAppBar(
                 title = { Text("Otthoni Költségvetés", fontWeight = FontWeight.Bold) },
                 actions = {
+                    IconButton(onClick = { showAddCategoryDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.CreateNewFolder,
+                            contentDescription = "Új kategória"
+                        )
+                    }
                     IconButton(
                         onClick = {
                             importCsvLauncher.launch(
@@ -167,12 +177,29 @@ fun HomeScreen(viewModel: BudgetViewModel) {
             }
 
             item {
-                Text(
-                    text = "Havi kategóriakeretek (${uiState.monthLabel})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Havi kategóriakeretek (${uiState.monthLabel})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { showAddCategoryDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Kategória")
+                    }
+                }
             }
 
             items(
@@ -222,6 +249,15 @@ fun HomeScreen(viewModel: BudgetViewModel) {
                 onDismiss = { showAddDialog = false },
                 onConfirm = { title, amount, type, categoryId, note ->
                     viewModel.addTransaction(title, amount, type, categoryId, note)
+                }
+            )
+        }
+
+        if (showAddCategoryDialog) {
+            AddCategoryDialog(
+                onDismiss = { showAddCategoryDialog = false },
+                onConfirm = { name, colorHex, type, monthlyLimit ->
+                    viewModel.addCustomCategory(name, colorHex, type, monthlyLimit)
                 }
             )
         }
