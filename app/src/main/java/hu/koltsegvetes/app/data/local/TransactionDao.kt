@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Relation
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 data class TransactionWithCategory(
@@ -21,11 +22,23 @@ data class TransactionWithCategory(
 @Dao
 interface TransactionDao {
     @androidx.room.Transaction
-    @Query("SELECT * FROM transactions ORDER BY date DESC")
+    @Query("SELECT * FROM transactions ORDER BY date DESC, id DESC")
     fun getAllTransactionsWithCategory(): Flow<List<TransactionWithCategory>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(transaction: TransactionEntity)
+
+    @Query("SELECT * FROM transactions")
+    suspend fun getAll(): List<TransactionEntity>
+
+    @Update
+    suspend fun update(transaction: TransactionEntity)
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE categoryId = :categoryId")
+    suspend fun countByCategory(categoryId: Long): Int
+
+    @Query("UPDATE transactions SET categoryId = :toId WHERE categoryId = :fromId")
+    suspend fun moveToCategory(fromId: Long, toId: Long)
 
     @Delete
     suspend fun delete(transaction: TransactionEntity)

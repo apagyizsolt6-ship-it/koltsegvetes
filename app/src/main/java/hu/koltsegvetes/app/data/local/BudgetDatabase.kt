@@ -5,20 +5,26 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Database(
-    entities = [TransactionEntity::class, CategoryEntity::class],
-    version = 1,
+    entities = [
+        TransactionEntity::class,
+        CategoryEntity::class,
+        RecurringTransactionEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
 abstract class BudgetDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun categoryDao(): CategoryDao
+    abstract fun recurringTransactionDao(): RecurringTransactionDao
 
     companion object {
         @Volatile
@@ -26,15 +32,41 @@ abstract class BudgetDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): BudgetDatabase {
             return INSTANCE ?: synchronized(this) {
+                INSTANCE?.let { return it }
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     BudgetDatabase::class.java,
                     "home_budget_db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(DatabaseCallback())
                     .build()
                 INSTANCE = instance
                 instance
+            }
+        }
+
+        /** Az 1-es verzió adatai megmaradnak, csak az új tábla jön létre. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recurring_transactions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`amount` REAL NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`categoryId` INTEGER NOT NULL, " +
+                        "`dayOfMonth` INTEGER NOT NULL, " +
+                        "`note` TEXT, " +
+                        "`isActive` INTEGER NOT NULL, " +
+                        "`lastGeneratedMonth` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE RESTRICT )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recurring_transactions_categoryId` " +
+                        "ON `recurring_transactions` (`categoryId`)"
+                )
             }
         }
 
