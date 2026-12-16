@@ -5,13 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.RecurringWithCategory
 import hu.koltsegvetes.app.data.local.TransactionType
+import hu.koltsegvetes.app.ui.components.CategoryBadge
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.util.RecurringSchedule
 import hu.koltsegvetes.app.util.formatCurrency
@@ -46,7 +48,7 @@ import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecurringScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
+fun RecurringScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -55,15 +57,9 @@ fun RecurringScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
     Scaffold(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
-            TopAppBar(
-                title = { Text("Ismétlődő tételek", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza")
-                    }
-                }
-            )
+            TopAppBar(title = { Text("Ismétlődő tételek", fontWeight = FontWeight.Bold) })
         },
+        bottomBar = bottomBar,
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Új ismétlődő tétel")
@@ -161,6 +157,8 @@ private fun RecurringRow(
             modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            CategoryBadge(category = item.category)
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = rule.title,
