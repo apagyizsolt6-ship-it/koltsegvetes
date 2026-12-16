@@ -106,6 +106,7 @@ fun CategoryDropdown(
             categories.forEach { category ->
                 DropdownMenuItem(
                     text = { Text(category.name) },
+                    leadingIcon = { CategoryBadge(category = category, size = 28.dp) },
                     onClick = {
                         onSelect(category)
                         expanded = false

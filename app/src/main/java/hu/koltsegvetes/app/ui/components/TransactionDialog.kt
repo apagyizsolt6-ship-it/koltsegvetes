@@ -35,16 +35,19 @@ fun TransactionDialog(
     initial: TransactionEntity?,
     defaultDate: Long,
     categories: List<CategoryEntity>,
+    defaultCategory: CategoryEntity? = null,
     onDismiss: () -> Unit,
     onSave: (TransactionEntity) -> Unit
 ) {
-    var type by rememberSaveable { mutableStateOf(initial?.type ?: TransactionType.EXPENSE) }
+    var type by rememberSaveable {
+        mutableStateOf(initial?.type ?: defaultCategory?.type ?: TransactionType.EXPENSE)
+    }
     var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
     var amountText by rememberSaveable {
         mutableStateOf(initial?.let { AmountParser.toInputText(it.amount) }.orEmpty())
     }
     var note by rememberSaveable { mutableStateOf(initial?.note.orEmpty()) }
-    var categoryId by rememberSaveable { mutableStateOf(initial?.categoryId) }
+    var categoryId by rememberSaveable { mutableStateOf(initial?.categoryId ?: defaultCategory?.id) }
     var date by rememberSaveable { mutableLongStateOf(initial?.date ?: defaultDate) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
 
@@ -65,7 +68,7 @@ fun TransactionDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Megnevezés (pl. Bevásárlás)") },
+                    label = { Text("Megnevezés (üresen: a kategória neve)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -96,13 +99,13 @@ fun TransactionDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = title.isNotBlank() && amount != null && category != null,
+                enabled = amount != null && category != null,
                 onClick = {
                     if (amount != null && category != null) {
                         onSave(
                             TransactionEntity(
                                 id = initial?.id ?: 0,
-                                title = title.trim(),
+                                title = title.trim().ifEmpty { category.name },
                                 amount = amount,
                                 type = type,
                                 categoryId = category.id,
