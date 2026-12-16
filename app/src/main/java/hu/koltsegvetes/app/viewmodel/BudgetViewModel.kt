@@ -42,9 +42,9 @@ data class StatusMessage(
 data class BudgetUiState(
     val period: Period,
     val totalBalance: Double = 0.0,
-    /** Egyenleg az időszak első napja előtt, illetve az utolsó nap végén. */
-    val openingBalance: Double = 0.0,
-    val closingBalance: Double = 0.0,
+    /** Bevétel mínusz kiadás a kiválasztott időszakban, illetve annak hónapjában. */
+    val periodBalance: Double = 0.0,
+    val monthBalance: Double = 0.0,
     val periodIncome: Double = 0.0,
     val periodExpense: Double = 0.0,
     val elapsedDays: Int = 1,
@@ -87,7 +87,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         val all = transactions.map { it.transaction }
         val inPeriod = all.filter { it.date in period }
         val budgetMonth = period.budgetMonth(now)
-        val before = balanceOf(all.filter { it.date < period.start })
+        val inMonth = all.filter { it.date in budgetMonth }
 
         val categoryUsage = (
             transactions.map { it.transaction.categoryId } +
@@ -97,19 +97,15 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         BudgetUiState(
             period = period,
             totalBalance = balanceOf(all),
-            openingBalance = before,
-            closingBalance = before + balanceOf(inPeriod),
+            periodBalance = balanceOf(inPeriod),
+            monthBalance = balanceOf(inMonth),
             periodIncome = inPeriod.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
             periodExpense = inPeriod.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
             elapsedDays = elapsedDays(period, all.minOfOrNull { it.date }, now),
             expenseShares = categoryShares(sortedCategories, inPeriod, TransactionType.EXPENSE),
             incomeShares = categoryShares(sortedCategories, inPeriod, TransactionType.INCOME),
             budgetMonth = budgetMonth,
-            budgetShares = categoryShares(
-                sortedCategories,
-                all.filter { it.date in budgetMonth },
-                TransactionType.EXPENSE
-            ),
+            budgetShares = categoryShares(sortedCategories, inMonth, TransactionType.EXPENSE),
             expenseTrend = monthlyTotals(all, TransactionType.EXPENSE, budgetMonth),
             incomeTrend = monthlyTotals(all, TransactionType.INCOME, budgetMonth),
             transactions = transactions.filter { it.transaction.date in period },
