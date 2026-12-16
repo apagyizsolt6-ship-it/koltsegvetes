@@ -1,9 +1,7 @@
 package hu.koltsegvetes.app.ui.category
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,11 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,13 +35,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.CategoryEntity
 import hu.koltsegvetes.app.data.local.TransactionType
+import hu.koltsegvetes.app.ui.components.CategoryBadge
 import hu.koltsegvetes.app.ui.components.CategoryDialog
 import hu.koltsegvetes.app.ui.components.CategoryDropdown
 import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
@@ -53,10 +49,11 @@ import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
+fun CategoriesScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showDeleteUnused by rememberSaveable { mutableStateOf(false) }
     var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Scaffold(
@@ -64,13 +61,17 @@ fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text("Kategóriák", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza")
+                actions = {
+                    IconButton(onClick = { showDeleteUnused = true }) {
+                        Icon(
+                            Icons.Default.DeleteSweep,
+                            contentDescription = "Nem használt kategóriák törlése"
+                        )
                     }
                 }
             )
         },
+        bottomBar = bottomBar,
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Új kategória")
@@ -115,8 +116,9 @@ fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
     if (showAddDialog) {
         CategoryDialog(
             initial = null,
+            usedColors = uiState.categories.map { it.colorHex },
             onDismiss = { showAddDialog = false },
-            onConfirm = viewModel::addCustomCategory
+            onConfirm = viewModel::saveCategory
         )
     }
 
@@ -124,9 +126,7 @@ fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
         CategoryDialog(
             initial = category,
             onDismiss = { editingId = null },
-            onConfirm = { name, colorHex, _, limit ->
-                viewModel.updateCategory(category, name, colorHex, limit)
-            }
+            onConfirm = viewModel::saveCategory
         )
     }
 
@@ -137,6 +137,40 @@ fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
             targets = uiState.categories.filter { it.type == category.type && it.id != category.id },
             onDismiss = { deletingId = null },
             onConfirm = { moveToId -> viewModel.deleteCategory(category, moveToId) }
+        )
+    }
+
+    if (showDeleteUnused) {
+        val unused = uiState.categories.filter { (uiState.categoryUsage[it.id] ?: 0) == 0 }
+        AlertDialog(
+            onDismissRequest = { showDeleteUnused = false },
+            title = { Text("Nem használt kategóriák") },
+            text = {
+                Text(
+                    if (unused.isEmpty()) {
+                        "Minden kategóriához tartozik tétel."
+                    } else {
+                        "Törlöd ezt a ${unused.size} kategóriát? Egyikhez sem tartozik tétel.\n\n" +
+                            unused.joinToString(", ") { it.name }
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = unused.isNotEmpty(),
+                    onClick = {
+                        viewModel.deleteUnusedCategories()
+                        showDeleteUnused = false
+                    }
+                ) {
+                    Text("Törlés")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteUnused = false }) {
+                    Text("Mégse")
+                }
+            }
         )
     }
 }
@@ -157,12 +191,7 @@ private fun CategoryRow(
             modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(Color(category.colorHex))
-            )
+            CategoryBadge(category = category)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
