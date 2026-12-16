@@ -15,8 +15,13 @@ import hu.koltsegvetes.app.data.local.TransactionWithCategory
 import hu.koltsegvetes.app.data.repository.BudgetRepository
 import hu.koltsegvetes.app.data.repository.CategoryDeleteResult
 import hu.koltsegvetes.app.util.CategoryShare
-import hu.koltsegvetes.app.util.DateUtils
+import hu.koltsegvetes.app.util.MonthTotal
+import hu.koltsegvetes.app.util.Period
+import hu.koltsegvetes.app.util.PeriodType
+import hu.koltsegvetes.app.util.balanceOf
 import hu.koltsegvetes.app.util.categoryShares
+import hu.koltsegvetes.app.util.elapsedDays
+import hu.koltsegvetes.app.util.monthlyTotals
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,13 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.Collator
-import java.util.Calendar
 import java.util.Locale
-
-data class YearMonthKey(
-    val year: Int,
-    val month: Int // 0..11 (Calendar.MONTH)
-)
 
 data class StatusMessage(
     val id: Long,
@@ -41,14 +40,21 @@ data class StatusMessage(
 )
 
 data class BudgetUiState(
-    val selectedYear: Int = 0,
-    val selectedMonth: Int = 0,
-    val monthLabel: String = "",
+    val period: Period,
     val totalBalance: Double = 0.0,
-    val monthlyIncome: Double = 0.0,
-    val monthlyExpense: Double = 0.0,
+    /** Egyenleg az időszak első napja előtt, illetve az utolsó nap végén. */
+    val openingBalance: Double = 0.0,
+    val closingBalance: Double = 0.0,
+    val periodIncome: Double = 0.0,
+    val periodExpense: Double = 0.0,
+    val elapsedDays: Int = 1,
     val expenseShares: List<CategoryShare> = emptyList(),
     val incomeShares: List<CategoryShare> = emptyList(),
+    /** A keretek mindig egy teljes hónapra szólnak, bármilyen időszak van kiválasztva. */
+    val budgetMonth: Period = period,
+    val budgetShares: List<CategoryShare> = emptyList(),
+    val expenseTrend: List<MonthTotal> = emptyList(),
+    val incomeTrend: List<MonthTotal> = emptyList(),
     val transactions: List<TransactionWithCategory> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
     val recurring: List<RecurringWithCategory> = emptyList(),
@@ -64,13 +70,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
     /** Magyar ábécérend: az SQLite az ékezetes betűket a lista végére tenné. */
     private val collator = Collator.getInstance(Locale("hu", "HU"))
 
-    private val initialCalendar = Calendar.getInstance()
-    private val selectedYearMonth = MutableStateFlow(
-        YearMonthKey(
-            year = initialCalendar.get(Calendar.YEAR),
-            month = initialCalendar.get(Calendar.MONTH)
-        )
-    )
+    private val initialPeriod = Period.of(PeriodType.MONTH, System.currentTimeMillis())
+    private val selectedPeriod = MutableStateFlow(initialPeriod)
     private val statusMessageFlow = MutableStateFlow<StatusMessage?>(null)
     private var nextMessageId = 0L
 
@@ -78,30 +79,15 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         repository.allTransactions,
         repository.allCategories,
         repository.allRecurring,
-        selectedYearMonth,
+        selectedPeriod,
         statusMessageFlow
-    ) { transactions, categories, recurring, yearMonth, statusMessage ->
-        val allIncome = transactions
-            .filter { it.transaction.type == TransactionType.INCOME }
-            .sumOf { it.transaction.amount }
-        val allExpense = transactions
-            .filter { it.transaction.type == TransactionType.EXPENSE }
-            .sumOf { it.transaction.amount }
-
-        val (monthStart, monthEnd) = monthRangeMillis(yearMonth.year, yearMonth.month)
-        val monthlyTransactions = transactions.filter {
-            it.transaction.date in monthStart until monthEnd
-        }
-
-        val monthlyIncome = monthlyTransactions
-            .filter { it.transaction.type == TransactionType.INCOME }
-            .sumOf { it.transaction.amount }
-        val monthlyExpense = monthlyTransactions
-            .filter { it.transaction.type == TransactionType.EXPENSE }
-            .sumOf { it.transaction.amount }
-
+    ) { transactions, categories, recurring, period, statusMessage ->
+        val now = System.currentTimeMillis()
         val sortedCategories = categories.sortedWith(compareBy(collator) { it.name })
-        val monthlyEntities = monthlyTransactions.map { it.transaction }
+        val all = transactions.map { it.transaction }
+        val inPeriod = all.filter { it.date in period }
+        val budgetMonth = period.budgetMonth(now)
+        val before = balanceOf(all.filter { it.date < period.start })
 
         val categoryUsage = (
             transactions.map { it.transaction.categoryId } +
@@ -109,15 +95,24 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             ).groupingBy { it }.eachCount()
 
         BudgetUiState(
-            selectedYear = yearMonth.year,
-            selectedMonth = yearMonth.month,
-            monthLabel = formatYearMonthLabel(yearMonth.year, yearMonth.month),
-            totalBalance = allIncome - allExpense,
-            monthlyIncome = monthlyIncome,
-            monthlyExpense = monthlyExpense,
-            expenseShares = categoryShares(sortedCategories, monthlyEntities, TransactionType.EXPENSE),
-            incomeShares = categoryShares(sortedCategories, monthlyEntities, TransactionType.INCOME),
-            transactions = monthlyTransactions,
+            period = period,
+            totalBalance = balanceOf(all),
+            openingBalance = before,
+            closingBalance = before + balanceOf(inPeriod),
+            periodIncome = inPeriod.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
+            periodExpense = inPeriod.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount },
+            elapsedDays = elapsedDays(period, all.minOfOrNull { it.date }, now),
+            expenseShares = categoryShares(sortedCategories, inPeriod, TransactionType.EXPENSE),
+            incomeShares = categoryShares(sortedCategories, inPeriod, TransactionType.INCOME),
+            budgetMonth = budgetMonth,
+            budgetShares = categoryShares(
+                sortedCategories,
+                all.filter { it.date in budgetMonth },
+                TransactionType.EXPENSE
+            ),
+            expenseTrend = monthlyTotals(all, TransactionType.EXPENSE, budgetMonth),
+            incomeTrend = monthlyTotals(all, TransactionType.INCOME, budgetMonth),
+            transactions = transactions.filter { it.transaction.date in period },
             categories = sortedCategories,
             recurring = recurring,
             categoryUsage = categoryUsage,
@@ -126,14 +121,7 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = BudgetUiState(
-            selectedYear = initialCalendar.get(Calendar.YEAR),
-            selectedMonth = initialCalendar.get(Calendar.MONTH),
-            monthLabel = formatYearMonthLabel(
-                initialCalendar.get(Calendar.YEAR),
-                initialCalendar.get(Calendar.MONTH)
-            )
-        )
+        initialValue = BudgetUiState(period = initialPeriod)
     )
 
     fun clearStatusMessage(id: Long) {
@@ -230,25 +218,11 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             showMessage("Ismétlődő tétel törölve: ${rule.title}")
         }
 
-    fun previousMonth() = shiftMonth(-1)
-
-    fun nextMonth() = shiftMonth(1)
-
-    private fun shiftMonth(delta: Int) {
-        val current = selectedYearMonth.value
-        val index = DateUtils.monthIndex(current.year, current.month) + delta
-        selectedYearMonth.value = YearMonthKey(year = index / 12, month = index % 12)
+    fun selectPeriod(period: Period) {
+        selectedPeriod.value = period
     }
 
-    fun jumpToCurrentMonth() {
-        val now = Calendar.getInstance()
-        selectedYearMonth.value = YearMonthKey(
-            year = now.get(Calendar.YEAR),
-            month = now.get(Calendar.MONTH)
-        )
-    }
-
-    /** Új tétel (id = 0) vagy meglévő módosítása; utána a tétel hónapjára vált. */
+    /** Új tétel (id = 0) vagy meglévő módosítása; ha az időszakon kívülre esik, a hónapjára vált. */
     fun saveTransaction(transaction: TransactionEntity) =
         launchSafely("A tétel mentése nem sikerült") {
             if (transaction.id == 0L) {
@@ -256,11 +230,9 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 repository.updateTransaction(transaction)
             }
-            val date = Calendar.getInstance().apply { timeInMillis = transaction.date }
-            selectedYearMonth.value = YearMonthKey(
-                year = date.get(Calendar.YEAR),
-                month = date.get(Calendar.MONTH)
-            )
+            if (transaction.date !in selectedPeriod.value) {
+                selectedPeriod.value = Period.of(PeriodType.MONTH, transaction.date)
+            }
         }
 
     fun deleteTransaction(transaction: TransactionEntity) =
@@ -273,29 +245,4 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         launchSafely("A visszavonás nem sikerült") {
             repository.addTransaction(transaction)
         }
-
-    private fun monthRangeMillis(year: Int, month: Int): Pair<Long, Long> {
-        val startCal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, year)
-            set(Calendar.MONTH, month)
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val endCal = (startCal.clone() as Calendar).apply {
-            add(Calendar.MONTH, 1)
-        }
-        return startCal.timeInMillis to endCal.timeInMillis
-    }
-
-    private fun formatYearMonthLabel(year: Int, month: Int): String {
-        val monthNamesHu = arrayOf(
-            "január", "február", "március", "április", "május", "június",
-            "július", "augusztus", "szeptember", "október", "november", "december"
-        )
-        val safeName = monthNamesHu.getOrElse(month) { "${month + 1}." }
-        return "$year. $safeName"
-    }
 }
