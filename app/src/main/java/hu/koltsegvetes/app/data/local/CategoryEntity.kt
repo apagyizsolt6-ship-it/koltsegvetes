@@ -9,5 +9,7 @@ data class CategoryEntity(
     val name: String,
     val colorHex: Long,
     val type: TransactionType,
-    val monthlyLimit: Double? = null
+    val monthlyLimit: Double? = null,
+    /** A CategoryIcons egyik kulcsa; null esetén az általános ikon látszik. */
+    val iconKey: String? = null
 )

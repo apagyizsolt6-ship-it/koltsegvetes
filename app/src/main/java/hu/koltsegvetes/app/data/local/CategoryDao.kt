@@ -15,9 +15,6 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE type = :type ORDER BY name ASC")
     fun getCategoriesByType(type: TransactionType): Flow<List<CategoryEntity>>
 
-    @Query("UPDATE categories SET monthlyLimit = :monthlyLimit WHERE id = :categoryId")
-    suspend fun updateMonthlyLimit(categoryId: Long, monthlyLimit: Double?)
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(categories: List<CategoryEntity>)
 

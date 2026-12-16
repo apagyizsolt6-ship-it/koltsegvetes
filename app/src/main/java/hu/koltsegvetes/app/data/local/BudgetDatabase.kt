@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
         CategoryEntity::class,
         RecurringTransactionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -27,6 +27,17 @@ abstract class BudgetDatabase : RoomDatabase() {
     abstract fun recurringTransactionDao(): RecurringTransactionDao
 
     companion object {
+        private val defaultCategories = listOf(
+            CategoryEntity(name = "Élelmiszer", colorHex = 0xFF4CAF50, type = TransactionType.EXPENSE, monthlyLimit = 120000.0, iconKey = "cart"),
+            CategoryEntity(name = "Rezsi és Lakhatás", colorHex = 0xFF2196F3, type = TransactionType.EXPENSE, monthlyLimit = 150000.0, iconKey = "home"),
+            CategoryEntity(name = "Közlekedés / Üzemanyag", colorHex = 0xFFFF9800, type = TransactionType.EXPENSE, monthlyLimit = 40000.0, iconKey = "car"),
+            CategoryEntity(name = "Szórakozás", colorHex = 0xFF9C27B0, type = TransactionType.EXPENSE, monthlyLimit = 30000.0, iconKey = "movie"),
+            CategoryEntity(name = "Egészség", colorHex = 0xFFF44336, type = TransactionType.EXPENSE, iconKey = "hospital"),
+            CategoryEntity(name = "Egyéb kiadás", colorHex = 0xFF607D8B, type = TransactionType.EXPENSE, iconKey = "category"),
+            CategoryEntity(name = "Fizetés", colorHex = 0xFF009688, type = TransactionType.INCOME, iconKey = "salary"),
+            CategoryEntity(name = "Egyéb bevétel", colorHex = 0xFF8BC34A, type = TransactionType.INCOME, iconKey = "savings")
+        )
+
         @Volatile
         private var INSTANCE: BudgetDatabase? = null
 
@@ -38,7 +49,7 @@ abstract class BudgetDatabase : RoomDatabase() {
                     BudgetDatabase::class.java,
                     "home_budget_db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(DatabaseCallback())
                     .build()
                 INSTANCE = instance
@@ -70,6 +81,19 @@ abstract class BudgetDatabase : RoomDatabase() {
             }
         }
 
+        /** Kategóriaikonok; az alapkategóriák a nevük alapján kapnak egyet. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `categories` ADD COLUMN `iconKey` TEXT")
+                defaultCategories.forEach { category ->
+                    db.execSQL(
+                        "UPDATE `categories` SET `iconKey` = ? WHERE `name` = ?",
+                        arrayOf<Any?>(category.iconKey, category.name)
+                    )
+                }
+            }
+        }
+
         private class DatabaseCallback : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -83,17 +107,7 @@ abstract class BudgetDatabase : RoomDatabase() {
 
         suspend fun populateDefaultCategories(categoryDao: CategoryDao) {
             if (categoryDao.getCount() == 0) {
-                val defaults = listOf(
-                    CategoryEntity(name = "Élelmiszer", colorHex = 0xFF4CAF50, type = TransactionType.EXPENSE, monthlyLimit = 120000.0),
-                    CategoryEntity(name = "Rezsi és Lakhatás", colorHex = 0xFF2196F3, type = TransactionType.EXPENSE, monthlyLimit = 150000.0),
-                    CategoryEntity(name = "Közlekedés / Üzemanyag", colorHex = 0xFFFF9800, type = TransactionType.EXPENSE, monthlyLimit = 40000.0),
-                    CategoryEntity(name = "Szórakozás", colorHex = 0xFF9C27B0, type = TransactionType.EXPENSE, monthlyLimit = 30000.0),
-                    CategoryEntity(name = "Egészség", colorHex = 0xFFF44336, type = TransactionType.EXPENSE),
-                    CategoryEntity(name = "Egyéb kiadás", colorHex = 0xFF607D8B, type = TransactionType.EXPENSE),
-                    CategoryEntity(name = "Fizetés", colorHex = 0xFF009688, type = TransactionType.INCOME),
-                    CategoryEntity(name = "Egyéb bevétel", colorHex = 0xFF8BC34A, type = TransactionType.INCOME)
-                )
-                categoryDao.insertAll(defaults)
+                categoryDao.insertAll(defaultCategories)
             }
         }
     }
