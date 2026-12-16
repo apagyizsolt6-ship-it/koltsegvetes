@@ -13,5 +13,9 @@ fun formatCurrency(amount: Double): String {
     return format.format(amount)
 }
 
+/** Pozitív összegnél is kiírja az előjelet. */
+fun formatSigned(amount: Double): String =
+    if (amount > 0) "+${formatCurrency(amount)}" else formatCurrency(amount)
+
 fun formatDate(timestamp: Long): String =
     SimpleDateFormat("yyyy.MM.dd.", hungarian).format(Date(timestamp))
