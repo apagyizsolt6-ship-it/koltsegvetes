@@ -11,12 +11,14 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import hu.koltsegvetes.app.ui.category.CategoriesScreen
 import hu.koltsegvetes.app.ui.home.HomeScreen
 import hu.koltsegvetes.app.ui.recurring.RecurringScreen
+import hu.koltsegvetes.app.ui.update.UpdateDialog
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
+import hu.koltsegvetes.app.viewmodel.UpdateViewModel
 
 private enum class Screen { HOME, CATEGORIES, RECURRING }
 
 @Composable
-fun BudgetApp(viewModel: BudgetViewModel) {
+fun BudgetApp(viewModel: BudgetViewModel, updateViewModel: UpdateViewModel) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -29,7 +31,8 @@ fun BudgetApp(viewModel: BudgetViewModel) {
         Screen.HOME -> HomeScreen(
             viewModel = viewModel,
             onOpenCategories = { screen = Screen.CATEGORIES },
-            onOpenRecurring = { screen = Screen.RECURRING }
+            onOpenRecurring = { screen = Screen.RECURRING },
+            onCheckForUpdate = updateViewModel::checkManually
         )
         Screen.CATEGORIES -> CategoriesScreen(
             viewModel = viewModel,
@@ -40,4 +43,6 @@ fun BudgetApp(viewModel: BudgetViewModel) {
             onBack = { screen = Screen.HOME }
         )
     }
+
+    UpdateDialog(viewModel = updateViewModel)
 }
