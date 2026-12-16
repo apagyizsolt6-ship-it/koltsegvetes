@@ -18,10 +18,21 @@ key(){ for k in "$@"; do tap "$k"; done; }
 add(){ tap "Új tétel"; tap "$1"; shift; key "$@"; tap "Mentés"; sleep 1; }
 adb logcat -c
 adb install /tmp/uj.apk; start; alive "indul"
-add "Élelmiszer" 9 "Három nulla"
-shot 01-ho
-tap "Nap"; shot 02-nap; tap "Hét"; shot 03-het; tap "Tételek"; shot 04-tetelek-het; tap "Év"; shot 05-tetelek-ev
-tap "Naptár és egyedi időszak"; shot 06-naptar; tap "Mindig"; shot 07-mindig; tap "Hó"; tap "Keretek"; shot 08-keretek; tap "Statisztika"; shot 09-statisztika
-adb shell wm density 520; sleep 3; shot 10-keskeny; alive "vege"
+add "Élelmiszer" 9 "Három nulla"; add "Élelmiszer" 2 5 "Három nulla"; add "Szórakozás" 4 "Három nulla"; add "Egészség" 1 2 "Három nulla"
+tap "Tételek"; shot 01-tetelek
+tap "Szűrés"; shot 02-panel
+tap "Kiadás"; tap "Élelmiszer"; tap "Szórakozás"; shot 03-kategoriak
+tap "Legalább"; adb shell input text 5000; sleep 1; shot 04-billentyuzet
+adb shell input keyevent 4; sleep 1; tap "Legnagyobb elöl"; shot 05-kitoltve
+tap "2 tétel mutatása"; shot 06-szurt; alive "szurt"
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; shot 07-elforgatva 4; adb shell settings put system user_rotation 0; sleep 3
+tap "Kategóriák"; tap "Tételek"; shot 08-visszajott
+tap "Keresés"; shot 09-kereses; tap "Keresés bezárása"
+tap "Szűrő kikapcsolása"; shot 10-kikapcsolva
+tap "Statisztika"; tap "Élelmiszer"; shot 11-statisztikabol
+adb shell input keyevent 4; shot 12-vissza
+adb shell input keyevent 4; shot 13-vissza2
+tap "Tételek"; adb shell wm density 520; sleep 4; shot 14-keskeny; tap "Szűrés"; shot 15-keskeny-panel
+adb shell wm density reset; adb shell cmd uimode night yes; sleep 4; shot 16-sotet; alive "vege"
 adb logcat -d -b crash > $O/osszeomlas.txt; adb logcat -d | grep -E "AndroidRuntime|WM-Worker|koltsegvetes" | tail -80 > $O/log.txt
 cat $O/naplo.txt; echo "--- crash"; head -40 $O/osszeomlas.txt; true
