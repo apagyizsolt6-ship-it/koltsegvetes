@@ -48,52 +48,25 @@ class BudgetRepository(private val database: BudgetDatabase) {
         transactionDao.delete(transaction)
     }
 
-    /** Hamis, ha üres a név, vagy már van ilyen nevű és típusú kategória. */
-    suspend fun createCategory(
-        name: String,
-        colorHex: Long,
-        type: TransactionType,
-        monthlyLimit: Double?
-    ): Boolean = database.withTransaction {
-        val trimmedName = name.trim()
-        if (!isNameAvailable(trimmedName, type, exceptId = null)) {
+    /**
+     * Új kategória (id = 0) vagy meglévő módosítása. Hamis, ha üres a név, vagy már van
+     * ilyen nevű és típusú kategória. A típus később nem módosítható, mert a tételek is
+     * ahhoz igazodnak.
+     */
+    suspend fun saveCategory(category: CategoryEntity): Boolean = database.withTransaction {
+        val cleaned = category.copy(
+            name = category.name.trim(),
+            monthlyLimit = category.monthlyLimit.takeIf { category.type == TransactionType.EXPENSE }
+        )
+        if (!isNameAvailable(cleaned.name, cleaned.type, exceptId = cleaned.id)) {
             false
         } else {
-            categoryDao.insert(
-                CategoryEntity(
-                    name = trimmedName,
-                    colorHex = colorHex,
-                    type = type,
-                    monthlyLimit = monthlyLimit.takeIf { type == TransactionType.EXPENSE }
-                )
-            )
+            if (cleaned.id == 0L) categoryDao.insert(cleaned) else categoryDao.update(cleaned)
             true
         }
     }
 
-    /** A típus nem módosítható, mert a kategória tételei is ahhoz igazodnak. */
-    suspend fun updateCategory(
-        category: CategoryEntity,
-        name: String,
-        colorHex: Long,
-        monthlyLimit: Double?
-    ): Boolean = database.withTransaction {
-        val trimmedName = name.trim()
-        if (!isNameAvailable(trimmedName, category.type, exceptId = category.id)) {
-            false
-        } else {
-            categoryDao.update(
-                category.copy(
-                    name = trimmedName,
-                    colorHex = colorHex,
-                    monthlyLimit = monthlyLimit.takeIf { category.type == TransactionType.EXPENSE }
-                )
-            )
-            true
-        }
-    }
-
-    private suspend fun isNameAvailable(name: String, type: TransactionType, exceptId: Long?): Boolean =
+    private suspend fun isNameAvailable(name: String, type: TransactionType, exceptId: Long): Boolean =
         name.isNotEmpty() && categoryDao.getAll().none {
             it.id != exceptId && it.type == type && it.name.equals(name, ignoreCase = true)
         }
@@ -121,8 +94,13 @@ class BudgetRepository(private val database: BudgetDatabase) {
             }
         }
 
-    suspend fun updateCategoryLimit(categoryId: Long, monthlyLimit: Double?) {
-        categoryDao.updateMonthlyLimit(categoryId, monthlyLimit)
+    /** Törli azokat a kategóriákat, amelyekhez semmi sem tartozik; visszaadja a számukat. */
+    suspend fun deleteUnusedCategories(): Int = database.withTransaction {
+        val unused = categoryDao.getAll().filter {
+            transactionDao.countByCategory(it.id) == 0 && recurringDao.countByCategory(it.id) == 0
+        }
+        unused.forEach { categoryDao.deleteById(it.id) }
+        unused.size
     }
 
     /** Új szabály (id = 0) vagy meglévő módosítása. */
@@ -208,18 +186,35 @@ class BudgetRepository(private val database: BudgetDatabase) {
             if (index >= 0) {
                 val updated = categories[index].copy(
                     colorHex = row.colorHex,
-                    monthlyLimit = row.monthlyLimit
+                    monthlyLimit = row.monthlyLimit,
+                    iconKey = row.iconKey ?: categories[index].iconKey
                 )
                 categoryDao.update(updated)
                 categories[index] = updated
             } else {
-                insertCategory(categories, row.name, row.type, row.colorHex, row.monthlyLimit)
+                insertCategory(
+                    categories,
+                    CategoryEntity(
+                        name = row.name,
+                        colorHex = row.colorHex,
+                        type = row.type,
+                        monthlyLimit = row.monthlyLimit,
+                        iconKey = row.iconKey
+                    )
+                )
             }
         }
 
         suspend fun categoryIdFor(name: String, type: TransactionType): Long =
             categories.firstOrNull { it.matches(name, type) }?.id
-                ?: insertCategory(categories, name, type, palette[categories.size % palette.size], null)
+                ?: insertCategory(
+                    categories,
+                    CategoryEntity(
+                        name = name,
+                        colorHex = palette[categories.size % palette.size],
+                        type = type
+                    )
+                )
 
         // Darabszámot vezetünk, így két valóban azonos tétel sem vész el a mentésből.
         val remaining = transactionDao.getAll()
@@ -278,17 +273,8 @@ class BudgetRepository(private val database: BudgetDatabase) {
 
     private suspend fun insertCategory(
         categories: MutableList<CategoryEntity>,
-        name: String,
-        type: TransactionType,
-        colorHex: Long,
-        monthlyLimit: Double?
+        category: CategoryEntity
     ): Long {
-        val category = CategoryEntity(
-            name = name,
-            colorHex = colorHex,
-            type = type,
-            monthlyLimit = monthlyLimit
-        )
         val id = categoryDao.insert(category)
         categories.add(category.copy(id = id))
         return id
