@@ -26,13 +26,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -40,16 +44,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,24 +62,32 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
-import hu.koltsegvetes.app.ui.components.AddCategoryDialog
-import hu.koltsegvetes.app.ui.components.AddTransactionDialog
+import hu.koltsegvetes.app.ui.components.CategoryDialog
 import hu.koltsegvetes.app.ui.components.EditCategoryLimitDialog
+import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
+import hu.koltsegvetes.app.ui.components.TransactionDialog
+import hu.koltsegvetes.app.util.DateUtils
+import hu.koltsegvetes.app.util.formatCurrency
+import hu.koltsegvetes.app.util.formatDate
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 import hu.koltsegvetes.app.viewmodel.CategoryBudgetProgress
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(viewModel: BudgetViewModel) {
+fun HomeScreen(
+    viewModel: BudgetViewModel,
+    onOpenCategories: () -> Unit,
+    onOpenRecurring: () -> Unit
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showAddDialog by remember { mutableStateOf(false) }
-    var showAddCategoryDialog by remember { mutableStateOf(false) }
-    var editingBudgetItem by remember { mutableStateOf<CategoryBudgetProgress?>(null) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var showAddCategoryDialog by rememberSaveable { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var editingLimitId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editingTransactionId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -95,53 +105,56 @@ fun HomeScreen(viewModel: BudgetViewModel) {
         }
     }
 
-    LaunchedEffect(uiState.statusMessage) {
-        val message = uiState.statusMessage
-        if (message != null) {
-            snackbarHostState.showSnackbar(message)
-            viewModel.clearStatusMessage()
-        }
-    }
-
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
             TopAppBar(
                 title = { Text("Otthoni Költségvetés", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = { showAddCategoryDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Default.CreateNewFolder,
-                            contentDescription = "Új kategória"
-                        )
+                    IconButton(onClick = onOpenRecurring) {
+                        Icon(Icons.Default.Repeat, contentDescription = "Ismétlődő tételek")
                     }
-                    IconButton(
-                        onClick = {
-                            importCsvLauncher.launch(
-                                arrayOf(
-                                    "text/csv",
-                                    "text/comma-separated-values",
-                                    "text/plain",
-                                    "application/octet-stream"
-                                )
+                    IconButton(onClick = onOpenCategories) {
+                        Icon(Icons.Default.Category, contentDescription = "Kategóriák")
+                    }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "További műveletek")
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Mentés CSV-be") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.FileUpload, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+                                    exportCsvLauncher.launch("koltsegvetes_$dateStamp.csv")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Betöltés CSV-ből") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.FileDownload, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    importCsvLauncher.launch(
+                                        arrayOf(
+                                            "text/csv",
+                                            "text/comma-separated-values",
+                                            "text/plain",
+                                            "application/vnd.ms-excel",
+                                            "application/octet-stream"
+                                        )
+                                    )
+                                }
                             )
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FileDownload,
-                            contentDescription = "CSV import"
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                            exportCsvLauncher.launch("koltsegvetes_$dateStamp.csv")
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FileUpload,
-                            contentDescription = "CSV export"
-                        )
                     }
                 }
             )
@@ -156,7 +169,8 @@ fun HomeScreen(viewModel: BudgetViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(16.dp),
+            // Alul hely marad, hogy a lebegő gomb ne takarja az utolsó tételt
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -204,11 +218,12 @@ fun HomeScreen(viewModel: BudgetViewModel) {
 
             items(
                 items = uiState.categoryBudgets,
-                key = { it.category.id }
+                // A két lista közös LazyColumnban van, ezért az azonosítók előtagot kapnak
+                key = { "category_${it.category.id}" }
             ) { budgetItem ->
                 CategoryBudgetCard(
                     budgetItem = budgetItem,
-                    onEditClick = { editingBudgetItem = budgetItem }
+                    onEditClick = { editingLimitId = budgetItem.category.id }
                 )
             }
 
@@ -233,44 +248,54 @@ fun HomeScreen(viewModel: BudgetViewModel) {
             } else {
                 items(
                     items = uiState.transactions,
-                    key = { it.transaction.id }
+                    key = { "transaction_${it.transaction.id}" }
                 ) { item ->
                     TransactionItemCard(
                         item = item,
+                        onEdit = { editingTransactionId = item.transaction.id },
                         onDelete = { viewModel.deleteTransaction(item.transaction) }
                     )
                 }
             }
         }
+    }
 
-        if (showAddDialog) {
-            AddTransactionDialog(
+    if (showAddDialog) {
+        TransactionDialog(
+            initial = null,
+            defaultDate = DateUtils.defaultDateFor(uiState.selectedYear, uiState.selectedMonth),
+            categories = uiState.categories,
+            onDismiss = { showAddDialog = false },
+            onSave = viewModel::saveTransaction
+        )
+    }
+
+    uiState.transactions
+        .firstOrNull { it.transaction.id == editingTransactionId }
+        ?.let { item ->
+            TransactionDialog(
+                initial = item.transaction,
+                defaultDate = item.transaction.date,
                 categories = uiState.categories,
-                onDismiss = { showAddDialog = false },
-                onConfirm = { title, amount, type, categoryId, note ->
-                    viewModel.addTransaction(title, amount, type, categoryId, note)
-                }
+                onDismiss = { editingTransactionId = null },
+                onSave = viewModel::saveTransaction
             )
         }
 
-        if (showAddCategoryDialog) {
-            AddCategoryDialog(
-                onDismiss = { showAddCategoryDialog = false },
-                onConfirm = { name, colorHex, type, monthlyLimit ->
-                    viewModel.addCustomCategory(name, colorHex, type, monthlyLimit)
-                }
-            )
-        }
+    if (showAddCategoryDialog) {
+        CategoryDialog(
+            initial = null,
+            onDismiss = { showAddCategoryDialog = false },
+            onConfirm = viewModel::addCustomCategory
+        )
+    }
 
-        editingBudgetItem?.let { currentBudget ->
-            EditCategoryLimitDialog(
-                budgetItem = currentBudget,
-                onDismiss = { editingBudgetItem = null },
-                onSaveLimit = { categoryId, newLimit ->
-                    viewModel.updateCategoryLimit(categoryId, newLimit)
-                }
-            )
-        }
+    uiState.categories.firstOrNull { it.id == editingLimitId }?.let { category ->
+        EditCategoryLimitDialog(
+            category = category,
+            onDismiss = { editingLimitId = null },
+            onSaveLimit = { viewModel.updateCategoryLimit(category.id, it) }
+        )
     }
 }
 
@@ -480,6 +505,7 @@ fun BalanceSummaryCard(balance: Double, monthlyIncome: Double, monthlyExpense: D
 @Composable
 fun TransactionItemCard(
     item: TransactionWithCategory,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val isExpense = item.transaction.type == TransactionType.EXPENSE
@@ -487,7 +513,9 @@ fun TransactionItemCard(
     val prefix = if (isExpense) "-" else "+"
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Szerkesztés", onClick = onEdit),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -543,21 +571,10 @@ fun TransactionItemCard(
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = "Törlés",
+                    contentDescription = "${item.transaction.title} törlése",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
     }
-}
-
-fun formatCurrency(amount: Double): String {
-    val format = NumberFormat.getCurrencyInstance(Locale("hu", "HU"))
-    format.maximumFractionDigits = 0
-    return format.format(amount)
-}
-
-fun formatDate(timestamp: Long): String {
-    val sdf = SimpleDateFormat("yyyy.MM.dd.", Locale.getDefault())
-    return sdf.format(Date(timestamp))
 }
