@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -85,6 +87,15 @@ fun HomeScreen(viewModel: BudgetViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                MonthSelectorCard(
+                    monthLabel = uiState.monthLabel,
+                    onPreviousMonth = viewModel::previousMonth,
+                    onNextMonth = viewModel::nextMonth,
+                    onCurrentMonthClick = viewModel::jumpToCurrentMonth
+                )
+            }
+
+            item {
                 BalanceSummaryCard(
                     balance = uiState.totalBalance,
                     monthlyIncome = uiState.monthlyIncome,
@@ -94,7 +105,7 @@ fun HomeScreen(viewModel: BudgetViewModel) {
 
             item {
                 Text(
-                    text = "Havi kategóriakeretek",
+                    text = "Havi kategóriakeretek (${uiState.monthLabel})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 8.dp)
@@ -113,7 +124,7 @@ fun HomeScreen(viewModel: BudgetViewModel) {
 
             item {
                 Text(
-                    text = "Legutóbbi tételek",
+                    text = "Hónap tételei (${uiState.monthLabel})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 8.dp)
@@ -123,7 +134,7 @@ fun HomeScreen(viewModel: BudgetViewModel) {
             if (uiState.transactions.isEmpty()) {
                 item {
                     Text(
-                        text = "Még nincsenek rögzített tételek. Nyomd meg a + gombot!",
+                        text = "Ebben a hónapban még nincsenek rögzített tételek.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp)
@@ -160,6 +171,52 @@ fun HomeScreen(viewModel: BudgetViewModel) {
                     viewModel.updateCategoryLimit(categoryId, newLimit)
                 }
             )
+        }
+    }
+}
+
+@Composable
+fun MonthSelectorCard(
+    monthLabel: String,
+    onPreviousMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onCurrentMonthClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = onPreviousMonth) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Előző hónap"
+                )
+            }
+
+            Text(
+                text = monthLabel,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onCurrentMonthClick)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+
+            IconButton(onClick = onNextMonth) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Következő hónap"
+                )
+            }
         }
     }
 }
