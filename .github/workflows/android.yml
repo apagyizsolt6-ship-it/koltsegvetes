@@ -9,13 +9,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: android-${{ github.ref }}
-  # A main ágon a futó kiadást nem szakítjuk félbe
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   test:
+    # Minden újabb feltöltés leállítja az előző ellenőrzést, így csak az utolsóból lesz kiadás
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,9 +44,16 @@ jobs:
           path: app/build/reports/
           if-no-files-found: ignore
 
-  # Csak akkor ad ki új verziót, ha a gradle.properties appVersion értékéhez még nincs kiadás
+      - name: Várakozás további fájlokra
+        if: github.event_name == 'push'
+        run: sleep 240
+
+  # Ha változott az app, magától a következő verziószámmal adja ki
   release:
     needs: test
+    concurrency:
+      group: release
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -57,21 +63,41 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
-      - name: Verzió ellenőrzése
+      - name: Verziószám
         id: version
         run: |
-          version=$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '[:space:]')
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
-            echo "::error::Hibás appVersion a gradle.properties fájlban: '$version'"
+          base=$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '[:space:]')
+          if ! [[ "$base" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+            echo "::error::Hibás appVersion a gradle.properties fájlban: '$base'"
             exit 1
           fi
-          tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
-          if grep -qxF "v$version" <<< "$tags"; then
-            echo "::notice::A v$version már ki van adva. Új kiadáshoz növeld az appVersion értékét."
-          else
-            echo "new=$version" >> "$GITHUB_OUTPUT"
+          newest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::notice::Közben újabb feltöltés érkezett, abból készül a kiadás."
+            exit 0
           fi
+
+          last=$(git tag -l 'v*' | sed 's/^v//' | sort -V | tail -n 1)
+          if [ "$(printf '%s\n' "$last" "$base" | sort -V | tail -n 1)" = "$base" ] && [ "$base" != "$last" ]; then
+            # A gradle.properties nagyobb verziót kér (pl. 1.5.0)
+            new=$base
+          elif git diff --quiet "v$last" HEAD -- app/src/main app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle; then
+            echo "::notice::Az app nem változott a v$last óta, nincs mit kiadni."
+            exit 0
+          else
+            IFS=. read -r major minor patch <<< "$last"
+            if [ "$patch" -ge 99 ]; then
+              minor=$((minor + 1)); patch=0
+            else
+              patch=$((patch + 1))
+            fi
+            new="$major.$minor.$patch"
+          fi
+          echo "::notice::Új kiadás: v$new"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
 
       - name: Aláírókulcs előkészítése
         if: steps.version.outputs.new
@@ -99,9 +125,10 @@ jobs:
         env:
           SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.p12
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.new }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace
+          ./gradlew assembleRelease -PappVersion="$VERSION" --stacktrace
 
       - name: Kiadás
         if: steps.version.outputs.new
