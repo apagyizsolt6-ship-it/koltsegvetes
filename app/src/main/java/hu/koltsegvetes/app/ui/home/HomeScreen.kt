@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Card
@@ -33,6 +34,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -58,6 +60,9 @@ import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.components.TransactionDialog
 import hu.koltsegvetes.app.ui.components.TransactionTypeSelector
 import hu.koltsegvetes.app.ui.components.categoryTiles
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.LocalSlotColors
+import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 import java.text.SimpleDateFormat
@@ -70,6 +75,7 @@ fun HomeScreen(
     viewModel: BudgetViewModel,
     onOpenCategories: () -> Unit,
     onOpenRecurring: () -> Unit,
+    onOpenColors: () -> Unit,
     onCheckForUpdate: () -> Unit,
     bottomBar: @Composable () -> Unit
 ) {
@@ -122,6 +128,14 @@ fun HomeScreen(
                                 onClick = {
                                     showMenu = false
                                     onOpenRecurring()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Színek") },
+                                leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    onOpenColors()
                                 }
                             )
                             DropdownMenuItem(
@@ -245,63 +259,66 @@ fun HomeScreen(
 
 @Composable
 private fun BalanceSummaryCard(balance: Double, income: Double, expense: Double) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = "Teljes egyenleg",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-            )
-            Text(
-                text = formatCurrency(balance),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+    val isCustom = ColorSlot.BALANCE_CARD in LocalSlotColors.current
+    SlotSurface(ColorSlot.BALANCE_CARD) { background ->
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = background)
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Teljes egyenleg",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                )
+                Text(
+                    text = formatCurrency(balance),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowUpward,
-                        contentDescription = null,
-                        tint = Color(0xFF2E7D32),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column {
-                        Text("Bevétel", style = MaterialTheme.typography.labelSmall)
-                        Text(
-                            text = formatCurrency(income),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowUpward,
+                            contentDescription = null,
+                            tint = if (isCustom) LocalContentColor.current else Color(0xFF2E7D32),
+                            modifier = Modifier.size(20.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column {
+                            Text("Bevétel", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                text = formatCurrency(income),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-                }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDownward,
-                        contentDescription = null,
-                        tint = Color(0xFFC62828),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column {
-                        Text("Kiadás", style = MaterialTheme.typography.labelSmall)
-                        Text(
-                            text = formatCurrency(expense),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowDownward,
+                            contentDescription = null,
+                            tint = if (isCustom) LocalContentColor.current else Color(0xFFC62828),
+                            modifier = Modifier.size(20.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column {
+                            Text("Kiadás", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                text = formatCurrency(expense),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
