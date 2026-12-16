@@ -73,6 +73,18 @@ class PeriodTest {
     }
 
     @Test
+    fun switchingLengthStaysNearTheSamePlace() {
+        val now = at(2026, 12, 16)
+        val december = Period.of(PeriodType.MONTH, now)
+        assertEquals("2026-12-16..2026-12-16", days(december.switchedTo(PeriodType.DAY, now)))
+        val november = december.shifted(-1)
+        assertEquals("2026-11-01..2026-11-01", days(november.switchedTo(PeriodType.DAY, now)))
+        assertEquals("2026-01-01..2026-12-31", days(november.switchedTo(PeriodType.YEAR, now)))
+        assertEquals(december, november.switchedTo(PeriodType.MONTH, now))
+        assertEquals(december, Period.of(PeriodType.ALL, 0).switchedTo(PeriodType.MONTH, now))
+    }
+
+    @Test
     fun budgetMonthAndDefaultDateFollowThePeriod() {
         val now = GregorianCalendar(2026, Calendar.DECEMBER, 31, 9, 0)
         val year = Period.of(PeriodType.YEAR, now.timeInMillis)

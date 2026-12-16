@@ -59,7 +59,6 @@ fun HomeScreen(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
             AppHeader(
-                balance = uiState.totalBalance,
                 period = uiState.period,
                 onPeriodChange = viewModel::selectPeriod,
                 actions = headerActions
@@ -78,7 +77,8 @@ fun HomeScreen(
                     shares = shares,
                     isExpense = isExpense,
                     income = uiState.periodIncome,
-                    expense = uiState.periodExpense
+                    expense = uiState.periodExpense,
+                    totalBalance = uiState.totalBalance
                 )
             }
             item(key = "type") {
@@ -108,7 +108,8 @@ private fun PeriodSummary(
     shares: List<CategoryShare>,
     isExpense: Boolean,
     income: Double,
-    expense: Double
+    expense: Double,
+    totalBalance: Double
 ) {
     SlotSurface(ColorSlot.INFO_CARD) { background ->
         Row(
@@ -126,7 +127,7 @@ private fun PeriodSummary(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 if (isExpense) {
                     SummaryNumber("Bevétel", income)
@@ -134,6 +135,7 @@ private fun PeriodSummary(
                     SummaryNumber("Kiadás", expense)
                 }
                 SummaryNumber(if (income >= expense) "Maradt" else "Hiány", income - expense)
+                SummaryNumber("Teljes egyenleg", totalBalance)
                 if (income > 0) {
                     val spent = (expense / income).toFloat()
                     Column {

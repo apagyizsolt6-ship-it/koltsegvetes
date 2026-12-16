@@ -72,7 +72,6 @@ fun TransactionsScreen(
         snackbarHost = { StatusSnackbarHost(uiState.statusMessage, viewModel) },
         topBar = {
             AppHeader(
-                balance = uiState.totalBalance,
                 period = uiState.period,
                 onPeriodChange = viewModel::selectPeriod,
                 actions = headerActions

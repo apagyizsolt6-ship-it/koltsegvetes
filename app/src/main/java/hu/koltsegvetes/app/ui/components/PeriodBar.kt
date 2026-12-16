@@ -1,15 +1,20 @@
 package hu.koltsegvetes.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,6 +35,7 @@ import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -40,16 +46,93 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import hu.koltsegvetes.app.ui.theme.ColorSlot
+import hu.koltsegvetes.app.ui.theme.slotColor
 import hu.koltsegvetes.app.util.DateUtils
 import hu.koltsegvetes.app.util.Period
 import hu.koltsegvetes.app.util.PeriodType
 
 /** Melyik időszakválasztó ablak van nyitva. */
 enum class PeriodPicker { MENU, DAY, RANGE }
+
+private val chipTypes = listOf(
+    PeriodType.DAY to "Nap",
+    PeriodType.WEEK to "Hét",
+    PeriodType.MONTH to "Hó",
+    PeriodType.YEAR to "Év"
+)
+
+/** Az időszak hossza egy koppintással; a naptár a többi lehetőséget nyitja meg. */
+@Composable
+fun PeriodChips(
+    period: Period,
+    onPeriodChange: (Period) -> Unit,
+    onOpenPicker: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.padding(start = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        PeriodChip(
+            isSelected = chipTypes.none { (type, _) -> type == period.type },
+            onClick = onOpenPicker,
+            modifier = Modifier.weight(1f)
+        ) { color ->
+            Icon(
+                imageVector = Icons.Default.CalendarMonth,
+                contentDescription = "Naptár és egyedi időszak",
+                tint = color,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        chipTypes.forEach { (type, label) ->
+            val isSelected = type == period.type
+            PeriodChip(
+                isSelected = isSelected,
+                onClick = { onPeriodChange(period.switchedTo(type)) },
+                modifier = Modifier.weight(1f)
+            ) { color ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = color,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** A kiválasztott gomb kitöltött, a többi csak keretet kap; a színek a fejléchez igazodnak. */
+@Composable
+private fun PeriodChip(
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    content: @Composable (color: Color) -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val foreground = LocalContentColor.current
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .background(if (isSelected) foreground else Color.Transparent)
+            .border(1.dp, foreground.copy(alpha = if (isSelected) 1f else 0.55f), shape)
+            .selectable(selected = isSelected, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content(if (isSelected) slotColor(ColorSlot.HEADER) else foreground)
+    }
+}
 
 /** Léptethető időszak; a felirat megérintése megnyitja a választót. */
 @Composable
