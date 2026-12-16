@@ -7,15 +7,19 @@ import androidx.lifecycle.viewModelScope
 import hu.koltsegvetes.app.data.backup.CsvBackupManager
 import hu.koltsegvetes.app.data.local.BudgetDatabase
 import hu.koltsegvetes.app.data.local.CategoryEntity
+import hu.koltsegvetes.app.data.local.RecurringTransactionEntity
+import hu.koltsegvetes.app.data.local.RecurringWithCategory
 import hu.koltsegvetes.app.data.local.TransactionEntity
 import hu.koltsegvetes.app.data.local.TransactionType
 import hu.koltsegvetes.app.data.local.TransactionWithCategory
 import hu.koltsegvetes.app.data.repository.BudgetRepository
+import hu.koltsegvetes.app.data.repository.CategoryDeleteResult
+import hu.koltsegvetes.app.util.DateUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -44,6 +48,13 @@ data class YearMonthKey(
     val month: Int // 0..11 (Calendar.MONTH)
 )
 
+data class StatusMessage(
+    val id: Long,
+    val text: String,
+    /** Ha nem null, az üzenet mellett vissza lehet vonni ennek a tételnek a törlését. */
+    val undoTransaction: TransactionEntity? = null
+)
+
 data class BudgetUiState(
     val selectedYear: Int = 0,
     val selectedMonth: Int = 0,
@@ -54,11 +65,14 @@ data class BudgetUiState(
     val categoryBudgets: List<CategoryBudgetProgress> = emptyList(),
     val transactions: List<TransactionWithCategory> = emptyList(),
     val categories: List<CategoryEntity> = emptyList(),
-    val statusMessage: String? = null
+    val recurring: List<RecurringWithCategory> = emptyList(),
+    /** Kategóriánként a hozzá tartozó tételek és ismétlődő szabályok száma. */
+    val categoryUsage: Map<Long, Int> = emptyMap(),
+    val statusMessage: StatusMessage? = null
 )
 
 class BudgetViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: BudgetRepository
+    private val repository = BudgetRepository(BudgetDatabase.getDatabase(application))
     private val csvBackupManager = CsvBackupManager(application)
 
     private val initialCalendar = Calendar.getInstance()
@@ -68,19 +82,16 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             month = initialCalendar.get(Calendar.MONTH)
         )
     )
-    private val statusMessageFlow = MutableStateFlow<String?>(null)
-
-    init {
-        val db = BudgetDatabase.getDatabase(application)
-        repository = BudgetRepository(db.transactionDao(), db.categoryDao())
-    }
+    private val statusMessageFlow = MutableStateFlow<StatusMessage?>(null)
+    private var nextMessageId = 0L
 
     val uiState: StateFlow<BudgetUiState> = combine(
         repository.allTransactions,
         repository.allCategories,
+        repository.allRecurring,
         selectedYearMonth,
         statusMessageFlow
-    ) { transactions, categories, yearMonth, statusMessage ->
+    ) { transactions, categories, recurring, yearMonth, statusMessage ->
         val allIncome = transactions
             .filter { it.transaction.type == TransactionType.INCOME }
             .sumOf { it.transaction.amount }
@@ -116,6 +127,11 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             }
             .sortedByDescending { it.spentThisMonth }
 
+        val categoryUsage = (
+            transactions.map { it.transaction.categoryId } +
+                recurring.map { it.recurring.categoryId }
+            ).groupingBy { it }.eachCount()
+
         BudgetUiState(
             selectedYear = yearMonth.year,
             selectedMonth = yearMonth.month,
@@ -126,6 +142,8 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             categoryBudgets = categoryBudgets,
             transactions = monthlyTransactions,
             categories = categories,
+            recurring = recurring,
+            categoryUsage = categoryUsage,
             statusMessage = statusMessage
         )
     }.stateIn(
@@ -141,8 +159,25 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         )
     )
 
-    fun clearStatusMessage() {
-        statusMessageFlow.value = null
+    fun clearStatusMessage(id: Long) {
+        if (statusMessageFlow.value?.id == id) statusMessageFlow.value = null
+    }
+
+    private fun showMessage(text: String, undoTransaction: TransactionEntity? = null) {
+        statusMessageFlow.value = StatusMessage(nextMessageId++, text, undoTransaction)
+    }
+
+    /** Adatbázis- vagy fájlhiba esetén üzenetet mutat, az app nem áll le. */
+    private fun launchSafely(errorPrefix: String, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showMessage("$errorPrefix: ${e.message ?: "ismeretlen hiba"}")
+            }
+        }
     }
 
     fun addCustomCategory(
@@ -150,78 +185,88 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         colorHex: Long,
         type: TransactionType,
         monthlyLimit: Double?
-    ) {
-        viewModelScope.launch {
-            val created = repository.createCustomCategory(
-                name = name,
-                colorHex = colorHex,
-                type = type,
-                monthlyLimit = monthlyLimit
+    ) = launchSafely("A kategória mentése nem sikerült") {
+        val created = repository.createCategory(name, colorHex, type, monthlyLimit)
+        showMessage(
+            if (created) "Új kategória létrehozva: ${name.trim()}" else DUPLICATE_CATEGORY_MESSAGE
+        )
+    }
+
+    fun updateCategory(
+        category: CategoryEntity,
+        name: String,
+        colorHex: Long,
+        monthlyLimit: Double?
+    ) = launchSafely("A kategória mentése nem sikerült") {
+        val updated = repository.updateCategory(category, name, colorHex, monthlyLimit)
+        showMessage(if (updated) "Kategória módosítva: ${name.trim()}" else DUPLICATE_CATEGORY_MESSAGE)
+    }
+
+    fun deleteCategory(category: CategoryEntity, moveToId: Long?) =
+        launchSafely("A kategória törlése nem sikerült") {
+            showMessage(
+                when (repository.deleteCategory(category, moveToId)) {
+                    CategoryDeleteResult.DELETED -> "Kategória törölve: ${category.name}"
+                    CategoryDeleteResult.NEEDS_TARGET ->
+                        "A kategóriához tételek tartoznak, válassz hozzájuk másik kategóriát."
+                }
             )
-            statusMessageFlow.value = if (created) {
-                "Új kategória létrehozva: ${name.trim()}"
-            } else {
-                "Már létezik ilyen nevű és típusú kategória."
-            }
         }
+
+    fun exportCsv(uri: Uri) = launchSafely("Export hiba") {
+        val (csv, count) = repository.exportCsv()
+        csvBackupManager.write(uri, csv)
+        showMessage("CSV export sikeres ($count tétel mentve).")
     }
 
-    fun exportCsv(uri: Uri) {
-        viewModelScope.launch {
-            val allStored = repository.allTransactions.first()
-            csvBackupManager.exportTransactionsToUri(uri, allStored)
-                .onSuccess { count ->
-                    statusMessageFlow.value = "CSV export sikeres ($count tétel mentve)."
-                }
-                .onFailure { error ->
-                    statusMessageFlow.value = "Export hiba: ${error.message ?: "ismeretlen hiba"}"
-                }
+    fun importCsv(uri: Uri) = launchSafely("Import hiba") {
+        val backup = csvBackupManager.read(uri)
+        val summary = repository.importBackup(backup)
+        val generated = repository.processDueRecurring()
+        val details = buildList {
+            add("${summary.inserted} tétel betöltve")
+            if (summary.recurringInserted > 0) add("${summary.recurringInserted} ismétlődő szabály betöltve")
+            if (generated > 0) add("$generated esedékes tétel rögzítve")
+            if (summary.duplicates > 0) add("${summary.duplicates} már megvolt")
+            if (backup.skippedCount > 0) add("${backup.skippedCount} hibás sor kihagyva")
         }
+        showMessage("CSV import kész: ${details.joinToString(", ")}.")
     }
 
-    fun importCsv(uri: Uri) {
-        viewModelScope.launch {
-            csvBackupManager.parseTransactionsFromUri(uri)
-                .onSuccess { parseResult ->
-                    val inserted = repository.importTransactions(parseResult.rows)
-                    statusMessageFlow.value = if (parseResult.skippedCount > 0) {
-                        "CSV import kész: $inserted tétel betöltve, ${parseResult.skippedCount} sor kihagyva."
-                    } else {
-                        "CSV import sikeres: $inserted tétel betöltve."
-                    }
-                }
-                .onFailure { error ->
-                    statusMessageFlow.value = "Import hiba: ${error.message ?: "ismeretlen hiba"}"
-                }
-        }
+    /** Megnyitáskor és visszatéréskor fut; a kimaradt hónapokat is pótolja. */
+    fun processRecurring() = launchSafely("Az ismétlődő tételek rögzítése nem sikerült") {
+        val created = repository.processDueRecurring()
+        if (created > 0) showMessage("$created ismétlődő tétel automatikusan rögzítve.")
     }
 
-    fun previousMonth() {
+    fun saveRecurring(rule: RecurringTransactionEntity, includeCurrentMonth: Boolean) =
+        launchSafely("Az ismétlődő tétel mentése nem sikerült") {
+            repository.saveRecurring(rule, includeCurrentMonth)
+            val created = repository.processDueRecurring()
+            showMessage(
+                if (created > 0) "Elmentve, az e havi tétel rögzítve." else "Ismétlődő tétel elmentve."
+            )
+        }
+
+    fun setRecurringActive(id: Long, isActive: Boolean) =
+        launchSafely("A módosítás nem sikerült") {
+            repository.setRecurringActive(id, isActive)
+        }
+
+    fun deleteRecurring(rule: RecurringTransactionEntity) =
+        launchSafely("A törlés nem sikerült") {
+            repository.deleteRecurring(rule)
+            showMessage("Ismétlődő tétel törölve: ${rule.title}")
+        }
+
+    fun previousMonth() = shiftMonth(-1)
+
+    fun nextMonth() = shiftMonth(1)
+
+    private fun shiftMonth(delta: Int) {
         val current = selectedYearMonth.value
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, current.year)
-            set(Calendar.MONTH, current.month)
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, -1)
-        }
-        selectedYearMonth.value = YearMonthKey(
-            year = cal.get(Calendar.YEAR),
-            month = cal.get(Calendar.MONTH)
-        )
-    }
-
-    fun nextMonth() {
-        val current = selectedYearMonth.value
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, current.year)
-            set(Calendar.MONTH, current.month)
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, 1)
-        }
-        selectedYearMonth.value = YearMonthKey(
-            year = cal.get(Calendar.YEAR),
-            month = cal.get(Calendar.MONTH)
-        )
+        val index = DateUtils.monthIndex(current.year, current.month) + delta
+        selectedYearMonth.value = YearMonthKey(year = index / 12, month = index % 12)
     }
 
     fun jumpToCurrentMonth() {
@@ -232,58 +277,36 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    fun addTransaction(
-        title: String,
-        amount: Double,
-        type: TransactionType,
-        categoryId: Long,
-        note: String?
-    ) {
-        val selected = selectedYearMonth.value
-        val now = Calendar.getInstance()
-        val isCurrentMonth = selected.year == now.get(Calendar.YEAR) &&
-            selected.month == now.get(Calendar.MONTH)
-
-        val timestamp = if (isCurrentMonth) {
-            System.currentTimeMillis()
-        } else {
-            Calendar.getInstance().apply {
-                set(Calendar.YEAR, selected.year)
-                set(Calendar.MONTH, selected.month)
-                val maxDay = getActualMaximum(Calendar.DAY_OF_MONTH)
-                set(Calendar.DAY_OF_MONTH, now.get(Calendar.DAY_OF_MONTH).coerceAtMost(maxDay))
-                set(Calendar.HOUR_OF_DAY, now.get(Calendar.HOUR_OF_DAY))
-                set(Calendar.MINUTE, now.get(Calendar.MINUTE))
-                set(Calendar.SECOND, now.get(Calendar.SECOND))
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-        }
-
-        viewModelScope.launch {
-            repository.addTransaction(
-                TransactionEntity(
-                    title = title,
-                    amount = amount,
-                    type = type,
-                    categoryId = categoryId,
-                    date = timestamp,
-                    note = note?.takeIf { it.isNotBlank() }
-                )
+    /** Új tétel (id = 0) vagy meglévő módosítása; utána a tétel hónapjára vált. */
+    fun saveTransaction(transaction: TransactionEntity) =
+        launchSafely("A tétel mentése nem sikerült") {
+            if (transaction.id == 0L) {
+                repository.addTransaction(transaction)
+            } else {
+                repository.updateTransaction(transaction)
+            }
+            val date = Calendar.getInstance().apply { timeInMillis = transaction.date }
+            selectedYearMonth.value = YearMonthKey(
+                year = date.get(Calendar.YEAR),
+                month = date.get(Calendar.MONTH)
             )
         }
-    }
 
-    fun deleteTransaction(transaction: TransactionEntity) {
-        viewModelScope.launch {
+    fun deleteTransaction(transaction: TransactionEntity) =
+        launchSafely("A törlés nem sikerült") {
             repository.deleteTransaction(transaction)
+            showMessage("Tétel törölve: ${transaction.title}", undoTransaction = transaction)
         }
-    }
 
-    fun updateCategoryLimit(categoryId: Long, monthlyLimit: Double?) {
-        viewModelScope.launch {
+    fun undoDelete(transaction: TransactionEntity) =
+        launchSafely("A visszavonás nem sikerült") {
+            repository.addTransaction(transaction)
+        }
+
+    fun updateCategoryLimit(categoryId: Long, monthlyLimit: Double?) =
+        launchSafely("A keret mentése nem sikerült") {
             repository.updateCategoryLimit(categoryId, monthlyLimit)
         }
-    }
 
     private fun monthRangeMillis(year: Int, month: Int): Pair<Long, Long> {
         val startCal = Calendar.getInstance().apply {
@@ -308,5 +331,9 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         )
         val safeName = monthNamesHu.getOrElse(month) { "${month + 1}." }
         return "$year. $safeName"
+    }
+
+    private companion object {
+        const val DUPLICATE_CATEGORY_MESSAGE = "Már létezik ilyen nevű és típusú kategória."
     }
 }
