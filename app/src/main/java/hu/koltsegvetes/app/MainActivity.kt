@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import hu.koltsegvetes.app.ui.BudgetApp
 import hu.koltsegvetes.app.ui.theme.KoltsegvetesTheme
 import hu.koltsegvetes.app.viewmodel.BudgetViewModel
+import hu.koltsegvetes.app.viewmodel.UpdateViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,7 +19,8 @@ class MainActivity : ComponentActivity() {
             KoltsegvetesTheme {
                 Surface {
                     val budgetViewModel: BudgetViewModel = viewModel()
-                    BudgetApp(viewModel = budgetViewModel)
+                    val updateViewModel: UpdateViewModel = viewModel()
+                    BudgetApp(viewModel = budgetViewModel, updateViewModel = updateViewModel)
                 }
             }
         }
