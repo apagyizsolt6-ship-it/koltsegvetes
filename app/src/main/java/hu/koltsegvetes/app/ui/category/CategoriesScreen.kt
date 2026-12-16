@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -49,7 +50,7 @@ import hu.koltsegvetes.app.viewmodel.BudgetViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoriesScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Unit) {
+fun CategoriesScreen(viewModel: BudgetViewModel, onBack: () -> Unit) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -61,6 +62,11 @@ fun CategoriesScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Un
         topBar = {
             TopAppBar(
                 title = { Text("Kategóriák", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Vissza")
+                    }
+                },
                 actions = {
                     IconButton(onClick = { showDeleteUnused = true }) {
                         Icon(
@@ -71,7 +77,6 @@ fun CategoriesScreen(viewModel: BudgetViewModel, bottomBar: @Composable () -> Un
                 }
             )
         },
-        bottomBar = bottomBar,
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Default.Add, contentDescription = "Új kategória")
