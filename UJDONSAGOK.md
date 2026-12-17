@@ -1,2 +1,2 @@
-- A fejléc naptár gombja azonnal a naptárat nyitja meg
-- A „Mindig” és az egyedi időszak a dátum feliratára koppintva érhető el
+- Mondd be a tételt: a plusz gomb után a „Mondd be” sávra koppintva, például „kenyér kilencszáz”
+- Több kategóriára bontás: egy bevásárlást szétoszthatsz, a maradékot az app számolja

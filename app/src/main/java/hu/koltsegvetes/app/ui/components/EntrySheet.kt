@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -73,9 +74,12 @@ import hu.koltsegvetes.app.util.Calculator
 import hu.koltsegvetes.app.util.CategoryShare
 import hu.koltsegvetes.app.util.DateUtils
 import hu.koltsegvetes.app.util.FrequentItem
+import hu.koltsegvetes.app.util.SplitPart
+import hu.koltsegvetes.app.util.SpokenEntryParser
 import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.formatShortDate
 import hu.koltsegvetes.app.util.relativeDay
+import hu.koltsegvetes.app.util.splitRemainder
 
 private val keyHeight = 56.dp
 private val keyGap = 8.dp
@@ -93,10 +97,11 @@ fun EntrySheet(
     defaultDate: Long,
     categories: List<CategoryEntity>,
     frequent: List<FrequentItem>,
+    noteCategories: Map<String, Long>,
     onAddCategory: (TransactionType) -> Unit,
     onAddFrequent: (item: FrequentItem, date: Long) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (transaction: TransactionEntity, repeatMonthly: Boolean) -> Unit,
+    onSave: (transactions: List<TransactionEntity>, repeatMonthly: Boolean) -> Unit,
     onDelete: (TransactionEntity) -> Unit
 ) {
     var type by rememberSaveable {
@@ -112,6 +117,11 @@ fun EntrySheet(
     var repeatMonthly by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
 
+    var isSplitting by rememberSaveable { mutableStateOf(false) }
+    var isPickingPart by rememberSaveable { mutableStateOf(false) }
+    var splitParts by rememberSaveable { mutableStateOf(emptyList<SplitPart>()) }
+    var voiceMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
     // A korábban külön névvel mentett tételek neve itt továbbra is átírható
     val customTitle = initial?.title?.takeIf { title ->
         title != categories.firstOrNull { it.id == initial.categoryId }?.name
@@ -122,6 +132,58 @@ fun EntrySheet(
     val category = available.firstOrNull { it.id == categoryId }
     val amount = Calculator.evaluate(expression)
     val accent = category?.let { Color(it.colorHex) } ?: MaterialTheme.colorScheme.primary
+
+    fun cancelSplit() {
+        isSplitting = false
+        isPickingPart = false
+        splitParts = emptyList()
+    }
+
+    // A fő kategória az eredeti tétel, a szétosztott részek mindig újak
+    fun save(main: CategoryEntity, mainAmount: Double, parts: List<SplitPart>) {
+        val cleanNote = note.trim().ifEmpty { null }
+        val first = TransactionEntity(
+            id = initial?.id ?: 0,
+            title = title.trim().ifEmpty { main.name },
+            amount = mainAmount,
+            type = type,
+            categoryId = main.id,
+            date = date,
+            note = cleanNote
+        )
+        val others = parts.mapNotNull { part ->
+            val target = available.firstOrNull { it.id == part.categoryId }
+            val partAmount = part.amount
+            if (target == null || partAmount == null) {
+                null
+            } else {
+                first.copy(id = 0, title = target.name, amount = partAmount, categoryId = target.id)
+            }
+        }
+        onSave(listOf(first) + others, repeatMonthly)
+        onDismiss()
+    }
+
+    // A felismert adatok csak kitöltik a panelt; menteni a pipával kell, hátha félreértette
+    val startVoiceInput = rememberVoiceInput(
+        onHeard = { variants ->
+            val heard = SpokenEntryParser.parseBest(variants, categories, noteCategories)
+            if (heard != null) {
+                heard.type?.let { type = it }
+                categoryId = heard.categoryId ?: categoryId
+                isPicking = categories.none { it.id == categoryId && it.type == type }
+                heard.amount?.let { expression = AmountParser.toInputText(it) }
+                if (heard.note.isNotEmpty()) note = heard.note
+                heard.daysAgo?.let { date = DateUtils.daysAgo(it) }
+                voiceMessage = if (heard.amount == null) {
+                    "„${variants.first()}” – nem volt benne összeg, próbáld újra"
+                } else {
+                    null
+                }
+            }
+        },
+        onUnavailable = { voiceMessage = "Ezen a telefonon nincs hangfelismerő" }
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -144,12 +206,14 @@ fun EntrySheet(
                 onTypeClick = {
                     type = if (type == TransactionType.EXPENSE) TransactionType.INCOME else TransactionType.EXPENSE
                     isPicking = true
+                    cancelSplit()
                 },
                 onCategoryClick = { isPicking = !isPicking || category == null }
             )
 
             // Amíg nincs beírva összeg, a gyakori tételek egy koppintással felvehetők
             if (initial == null && expression.isEmpty()) {
+                VoiceButton(message = voiceMessage, onClick = startVoiceInput)
                 val offered = frequent
                     .filter { it.template.type == type }
                     .filter { isPicking || category == null || it.template.categoryId == category.id }
@@ -165,13 +229,38 @@ fun EntrySheet(
             }
 
             if (isPicking || category == null) {
+                // Bemondás után, ha a kategória nem derült ki
+                if (expression.isNotEmpty() && initial == null) {
+                    Text(
+                        text = listOfNotNull(
+                            amount?.let(::formatCurrency),
+                            note.takeIf { it.isNotBlank() }
+                        ).joinToString(", ") + " – melyik kategória?",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp)
+                    )
+                }
                 CategoryPicker(
                     categories = available,
                     onPick = {
                         categoryId = it.id
                         isPicking = false
+                        splitParts = splitParts.filter { part -> part.categoryId != it.id }
                     },
                     onAddCategory = { onAddCategory(type) }
+                )
+            } else if (isSplitting && amount != null && amount > 0) {
+                SplitEditor(
+                    total = amount,
+                    main = category,
+                    parts = splitParts,
+                    categories = available,
+                    isPickingPart = isPickingPart,
+                    onPickingChange = { isPickingPart = it },
+                    onPartsChange = { splitParts = it },
+                    onAddCategory = { onAddCategory(type) },
+                    onCancel = ::cancelSplit,
+                    onSave = { save(category, splitRemainder(amount, splitParts), splitParts) }
                 )
             } else {
                 AmountDisplay(expression = expression, amount = amount, type = type, accent = accent)
@@ -200,23 +289,25 @@ fun EntrySheet(
                         onBackspace = { expression = expression.dropLast(1) },
                         onDate = { showDatePicker = true },
                         onSave = {
-                            if (amount != null && amount > 0) {
-                                onSave(
-                                    TransactionEntity(
-                                        id = initial?.id ?: 0,
-                                        title = title.trim().ifEmpty { category.name },
-                                        amount = amount,
-                                        type = type,
-                                        categoryId = category.id,
-                                        date = date,
-                                        note = note.trim().ifEmpty { null }
-                                    ),
-                                    repeatMonthly
-                                )
-                                onDismiss()
-                            }
+                            if (amount != null && amount > 0) save(category, amount, emptyList())
                         }
                     )
+                    TextButton(
+                        onClick = {
+                            isSplitting = true
+                            isPickingPart = true
+                        },
+                        enabled = amount != null && amount > 0,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.CallSplit,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Több kategóriára bontás")
+                    }
                     if (initial == null) {
                         RepeatOption(checked = repeatMonthly, onChange = { repeatMonthly = it })
                     } else {
@@ -391,7 +482,7 @@ private fun HeaderHalf(
 }
 
 @Composable
-private fun CategoryPicker(
+internal fun CategoryPicker(
     categories: List<CategoryEntity>,
     onPick: (CategoryEntity) -> Unit,
     onAddCategory: () -> Unit

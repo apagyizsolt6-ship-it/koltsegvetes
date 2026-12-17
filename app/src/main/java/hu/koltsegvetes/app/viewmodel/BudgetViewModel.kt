@@ -26,6 +26,7 @@ import hu.koltsegvetes.app.util.formatCurrency
 import hu.koltsegvetes.app.util.frequentItems
 import hu.koltsegvetes.app.util.monthlyTotals
 import hu.koltsegvetes.app.util.remainingDays
+import hu.koltsegvetes.app.util.simplified
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,6 +73,8 @@ data class BudgetUiState(
     val categories: List<CategoryEntity> = emptyList(),
     val recurring: List<RecurringWithCategory> = emptyList(),
     val frequent: List<FrequentItem> = emptyList(),
+    /** Korábbi megjegyzések egyszerűsített alakja és a legutóbbi kategóriájuk. */
+    val noteCategories: Map<String, Long> = emptyMap(),
     /** Kategóriánként a hozzá tartozó tételek és ismétlődő szabályok száma. */
     val categoryUsage: Map<Long, Int> = emptyMap(),
     val statusMessage: StatusMessage? = null
@@ -129,6 +132,9 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
             categories = sortedCategories,
             recurring = recurring,
             frequent = frequentItems(all, recurring.map { it.recurring }, now),
+            noteCategories = all.sortedBy { it.date }
+                .filter { !it.note.isNullOrBlank() }
+                .associate { it.note.orEmpty().trim().simplified() to it.categoryId },
             categoryUsage = categoryUsage,
             statusMessage = statusMessage
         )
@@ -236,13 +242,20 @@ class BudgetViewModel(application: Application) : AndroidViewModel(application) 
         selectedPeriod.value = period
     }
 
-    /** Új tétel (id = 0) vagy meglévő módosítása; ha az időszakon kívülre esik, a hónapjára vált. */
-    fun saveTransaction(transaction: TransactionEntity, repeatMonthly: Boolean) =
+    /**
+     * Új tétel (id = 0) vagy meglévő módosítása, szétosztásnál több is egyszerre. Ha az
+     * időszakon kívülre esik, a hónapjára vált.
+     */
+    fun saveTransactions(transactions: List<TransactionEntity>, repeatMonthly: Boolean) =
         launchSafely("A tétel mentése nem sikerült") {
-            repository.saveTransaction(transaction, repeatMonthly)
-            if (repeatMonthly) showMessage("Elmentve, minden hónapban ismétlődik.")
-            if (transaction.date !in selectedPeriod.value) {
-                selectedPeriod.value = Period.of(PeriodType.MONTH, transaction.date)
+            repository.saveTransactions(transactions, repeatMonthly)
+            when {
+                repeatMonthly -> showMessage("Elmentve, minden hónapban ismétlődik.")
+                transactions.size > 1 -> showMessage("Szétosztva, ${transactions.size} tétel elmentve.")
+            }
+            val date = transactions.first().date
+            if (date !in selectedPeriod.value) {
+                selectedPeriod.value = Period.of(PeriodType.MONTH, date)
             }
         }
 

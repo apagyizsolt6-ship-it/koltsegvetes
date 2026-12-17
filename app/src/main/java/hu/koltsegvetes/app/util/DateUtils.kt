@@ -43,6 +43,10 @@ object DateUtils {
         )
     }
 
+    /** A mostani időpont [days] nappal korábban. */
+    fun daysAgo(days: Int): Long =
+        Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -days) }.timeInMillis
+
     /** A dátumválasztó UTC éjfélt vár; ez a helyi naptári napot alakítja át. */
     fun localDateToUtcMidnight(localMillis: Long): Long {
         val local = Calendar.getInstance().apply { timeInMillis = localMillis }

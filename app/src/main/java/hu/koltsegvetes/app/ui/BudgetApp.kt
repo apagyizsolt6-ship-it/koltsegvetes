@@ -193,10 +193,11 @@ fun BudgetApp(
                 defaultDate = uiState.period.defaultDate(),
                 categories = uiState.categories,
                 frequent = uiState.frequent,
+                noteCategories = uiState.noteCategories,
                 onAddCategory = { newCategoryType = it },
                 onAddFrequent = viewModel::addFrequent,
                 onDismiss = { isEntryOpen = false },
-                onSave = viewModel::saveTransaction,
+                onSave = viewModel::saveTransactions,
                 onDelete = viewModel::deleteTransaction
             )
         }

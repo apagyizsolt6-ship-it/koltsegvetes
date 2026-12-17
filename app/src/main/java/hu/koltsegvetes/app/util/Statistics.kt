@@ -63,5 +63,6 @@ fun matchesSearch(query: String, vararg fields: String?): Boolean {
 
 private val accents = Regex("\\p{Mn}+")
 
-private fun String.simplified(): String =
+/** Kisbetűs, ékezet nélküli alak az összehasonlításhoz. */
+internal fun String.simplified(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD).replace(accents, "").lowercase(Locale.ROOT)

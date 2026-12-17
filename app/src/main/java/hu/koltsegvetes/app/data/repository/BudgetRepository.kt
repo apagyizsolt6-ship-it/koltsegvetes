@@ -71,6 +71,13 @@ class BudgetRepository(private val database: BudgetDatabase) {
         }
     }
 
+    /** Egy szétosztott vásárlás részei: vagy mind elmentődik, vagy egyik sem. */
+    suspend fun saveTransactions(transactions: List<TransactionEntity>, repeatMonthly: Boolean) {
+        database.withTransaction {
+            transactions.forEach { saveTransaction(it, repeatMonthly) }
+        }
+    }
+
     suspend fun deleteTransaction(transaction: TransactionEntity) {
         transactionDao.delete(transaction)
     }

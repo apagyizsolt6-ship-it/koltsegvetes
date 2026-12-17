@@ -14,6 +14,8 @@ Android-alkalmazás (Kotlin, Jetpack Compose, Room) a havi bevételek és kiadá
 - Ismétlődő havi tételek. Az app megnyitásakor rögzíti az esedékeseket, a kimaradt hónapokat is pótolja
 - Hat kész színtéma, hat külön színezhető elem
 - Gyakori tételek felvétele egy koppintással
+- Tétel bemondása a telefon hangfelismerőjével
+- Egy vásárlás szétosztása több kategóriára
 - Kategóriák saját sorrendben
 - Ujjlenyomatos zár és heti automatikus mentés
 - Frissítés az appból, a GitHub-kiadások alapján
