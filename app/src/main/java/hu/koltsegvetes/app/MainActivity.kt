@@ -1,5 +1,11 @@
 package hu.koltsegvetes.app
 
+import androidx.core.content.IntentCompat
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import android.net.Uri
+import android.content.Intent
+import android.content.ContentResolver
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -33,8 +39,17 @@ import hu.koltsegvetes.app.viewmodel.UpdateViewModel
 class MainActivity : FragmentActivity() {
     private val lockViewModel: LockViewModel by viewModels()
 
+    /** Más appból kapott CSV, amely még jóváhagyásra vár (zárolásnál a feloldás után). */
+    private var incomingCsv by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Elforgatás vagy a legutóbbi appok listája nem hozza fel újra a már elintézett fájlt
+        incomingCsv = when {
+            savedInstanceState != null -> savedInstanceState.getString(KEY_INCOMING)?.let(Uri::parse)
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+            else -> csvFrom(intent)
+        }
         enableEdgeToEdge()
         val deviceAuth = DeviceAuth(this)
 
@@ -76,7 +91,9 @@ class MainActivity : FragmentActivity() {
                                     colorsViewModel = colorsViewModel,
                                     settingsViewModel = settingsViewModel,
                                     lockViewModel = lockViewModel,
-                                    deviceAuth = deviceAuth
+                                    deviceAuth = deviceAuth,
+                                    incomingCsv = incomingCsv,
+                                    onIncomingCsvHandled = { incomingCsv = null }
                                 )
                             }
                         }
@@ -84,6 +101,27 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        csvFrom(intent)?.let { incomingCsv = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_INCOMING, incomingCsv?.toString())
+    }
+
+    private fun csvFrom(intent: Intent): Uri? {
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND ->
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+        // Csak tartalomszolgáltatótól fogadunk fájlt, saját útvonalat nem
+        return uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
     }
 
     override fun onStart() {
@@ -94,6 +132,10 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) lockViewModel.onBackground()
+    }
+
+    private companion object {
+        const val KEY_INCOMING = "incomingCsv"
     }
 
     private fun requestUnlock(deviceAuth: DeviceAuth) {

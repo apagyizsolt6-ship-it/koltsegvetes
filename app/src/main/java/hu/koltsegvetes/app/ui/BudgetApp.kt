@@ -1,5 +1,9 @@
 package hu.koltsegvetes.app.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -57,7 +61,9 @@ fun BudgetApp(
     colorsViewModel: ColorsViewModel,
     settingsViewModel: SettingsViewModel,
     lockViewModel: LockViewModel,
-    deviceAuth: DeviceAuth
+    deviceAuth: DeviceAuth,
+    incomingCsv: Uri?,
+    onIncomingCsvHandled: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
@@ -201,6 +207,28 @@ fun BudgetApp(
                 onDelete = viewModel::deleteTransaction
             )
         }
+    }
+
+    incomingCsv?.let { uri ->
+        AlertDialog(
+            onDismissRequest = onIncomingCsvHandled,
+            title = { Text("Betöltöd a CSV-fájlt?") },
+            text = {
+                Text(
+                    "A fájl tételei hozzáadódnak a meglévőkhöz, a teljesen egyezők kimaradnak. " +
+                        "Az azonos nevű kategóriák színét és havi keretét a fájl felülírja."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.importCsv(uri)
+                    detail = null
+                    tab = Tab.HOME
+                    onIncomingCsvHandled()
+                }) { Text("Betöltés") }
+            },
+            dismissButton = { TextButton(onClick = onIncomingCsvHandled) { Text("Mégse") } }
+        )
     }
 
     newCategoryType?.let { type ->
