@@ -1,3 +1,2 @@
-- CSV fogadása más appból: a Megosztásnál vagy megnyitásnál választható a Költségvetés, betöltés előtt rákérdez
-- Mondd be a tételt: a plusz gomb után a „Mondd be” sávra koppintva, például „kenyér kilencszáz”
-- Több kategóriára bontás: egy bevásárlást szétoszthatsz, a maradékot az app számolja
+- Tétel törlése elhúzással: húzd jobbra a tételt, és azonnal törlődik (lent visszavonható)
+- Nap nézetben a Tételek lap üres részén balra húzva a következő, jobbra húzva az előző nap jön

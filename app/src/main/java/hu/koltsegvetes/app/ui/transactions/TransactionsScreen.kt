@@ -3,7 +3,9 @@ package hu.koltsegvetes.app.ui.transactions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,21 +18,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +53,7 @@ import hu.koltsegvetes.app.ui.components.StatusSnackbarHost
 import hu.koltsegvetes.app.ui.theme.ColorSlot
 import hu.koltsegvetes.app.ui.theme.SlotSurface
 import hu.koltsegvetes.app.ui.theme.usesSingleTextColor
+import hu.koltsegvetes.app.util.Period
 import hu.koltsegvetes.app.util.PeriodType
 import hu.koltsegvetes.app.util.TransactionFilter
 import hu.koltsegvetes.app.util.TransactionOrder
@@ -99,7 +109,8 @@ fun TransactionsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
+                .padding(paddingValues)
+                .daySwipe(uiState.period, viewModel::selectPeriod),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             if (searchQuery != null) {
@@ -164,7 +175,9 @@ fun TransactionsScreen(
                     items = found.sortedByDescending { it.transaction.amount },
                     key = { it.transaction.id }
                 ) { item ->
-                    TransactionRow(item = item, showDate = true, onClick = { onEdit(item.transaction) })
+                    SwipeToDelete(onDelete = { viewModel.deleteTransaction(item.transaction) }) {
+                        TransactionRow(item = item, showDate = true, onClick = { onEdit(item.transaction) })
+                    }
                 }
             } else {
                 found.groupBy { formatDate(it.transaction.date) }.forEach { (day, dayItems) ->
@@ -175,7 +188,9 @@ fun TransactionsScreen(
                         )
                     }
                     items(items = dayItems, key = { it.transaction.id }) { item ->
-                        TransactionRow(item = item, showDate = false, onClick = { onEdit(item.transaction) })
+                        SwipeToDelete(onDelete = { viewModel.deleteTransaction(item.transaction) }) {
+                            TransactionRow(item = item, showDate = false, onClick = { onEdit(item.transaction) })
+                        }
                     }
                 }
             }
@@ -191,6 +206,60 @@ fun TransactionsScreen(
             onFilterChange = onFilterChange,
             onDismiss = { isFilterOpen = false }
         )
+    }
+}
+
+/**
+ * Nap nézetben a lista üres részén balra húzva a következő, jobbra húzva az előző nap jön.
+ * A tételsorok a saját húzásukat elnyelik, így ott nem vált napot.
+ */
+private fun Modifier.daySwipe(period: Period, onPeriodChange: (Period) -> Unit): Modifier =
+    if (period.type != PeriodType.DAY) {
+        this
+    } else {
+        pointerInput(period) {
+            var dragged = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { dragged = 0f },
+                onHorizontalDrag = { _, amount -> dragged += amount },
+                onDragEnd = {
+                    val threshold = 72.dp.toPx()
+                    when {
+                        dragged < -threshold -> onPeriodChange(period.shifted(1))
+                        dragged > threshold -> onPeriodChange(period.shifted(-1))
+                    }
+                }
+            )
+        }
+    }
+
+/** Jobbra húzva azonnal törli a tételt; a lenti üzenetben visszavonható. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val currentOnDelete by rememberUpdatedState(onDelete)
+    var isDeleted by remember { mutableStateOf(false) }
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.StartToEnd && !isDeleted) {
+                isDeleted = true
+                currentOnDelete()
+            }
+            true
+        }
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromEndToStart = false,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.error)
+            )
+        }
+    ) {
+        content()
     }
 }
 
